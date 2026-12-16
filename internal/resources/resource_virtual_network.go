@@ -97,7 +97,14 @@ func (r *VirtualNetworkResource) Create(ctx context.Context, req resource.Create
 	} else {
 		plan.Region = types.StringNull()
 	}
-	res, err := adapters.CreateCloudResource(ctx, providerType, "virtual_network", plan.NetworkName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, nil))
+	extraAttrs := make(map[string]interface{}, 2)
+	if !plan.CIDRBlock.IsNull() && !plan.CIDRBlock.IsUnknown() && plan.CIDRBlock.ValueString() != "" {
+		extraAttrs["cidr_block"] = plan.CIDRBlock.ValueString()
+	}
+	if tags := extractStringMap(plan.Tags); len(tags) > 0 {
+		extraAttrs["tags"] = tags
+	}
+	res, err := adapters.CreateCloudResource(ctx, providerType, "virtual_network", plan.NetworkName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
 		resp.Diagnostics.AddError("Cloud Provision Error", err.Error())
 		return
@@ -158,7 +165,14 @@ func (r *VirtualNetworkResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "virtual_network", plan.NetworkName.ValueString(), plan.ExtraConfig, nil, resp) {
+	extraAttrs := make(map[string]interface{}, 2)
+	if !plan.CIDRBlock.IsNull() && !plan.CIDRBlock.IsUnknown() && plan.CIDRBlock.ValueString() != "" {
+		extraAttrs["cidr_block"] = plan.CIDRBlock.ValueString()
+	}
+	if tags := extractStringMap(plan.Tags); len(tags) > 0 {
+		extraAttrs["tags"] = tags
+	}
+	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "virtual_network", plan.NetworkName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

@@ -95,7 +95,11 @@ func (r *SubnetResource) Create(ctx context.Context, req resource.CreateRequest,
 	} else {
 		plan.Region = types.StringNull()
 	}
-	res, err := adapters.CreateCloudResource(ctx, providerType, "subnet", plan.SubnetName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, nil))
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.CIDRBlock.IsNull() && !plan.CIDRBlock.IsUnknown() && plan.CIDRBlock.ValueString() != "" {
+		extraAttrs["cidr_block"] = plan.CIDRBlock.ValueString()
+	}
+	res, err := adapters.CreateCloudResource(ctx, providerType, "subnet", plan.SubnetName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
 		resp.Diagnostics.AddError("Cloud Provision Error", err.Error())
 		return
@@ -160,7 +164,11 @@ func (r *SubnetResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "subnet", plan.SubnetName.ValueString(), plan.ExtraConfig, nil, resp) {
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.CIDRBlock.IsNull() && !plan.CIDRBlock.IsUnknown() && plan.CIDRBlock.ValueString() != "" {
+		extraAttrs["cidr_block"] = plan.CIDRBlock.ValueString()
+	}
+	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "subnet", plan.SubnetName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

@@ -91,7 +91,11 @@ func (r *KMSPolicyResource) Create(ctx context.Context, req resource.CreateReque
 	} else {
 		plan.Region = types.StringNull()
 	}
-	res, err := adapters.CreateCloudResource(ctx, providerType, "kms_policy", plan.PolicyName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, nil))
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.PolicyJSON.IsNull() && !plan.PolicyJSON.IsUnknown() && plan.PolicyJSON.ValueString() != "" {
+		extraAttrs["policy_json"] = plan.PolicyJSON.ValueString()
+	}
+	res, err := adapters.CreateCloudResource(ctx, providerType, "kms_policy", plan.PolicyName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
 		resp.Diagnostics.AddError("Cloud Provision Error", err.Error())
 		return
@@ -121,7 +125,11 @@ func (r *KMSPolicyResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "kms_policy", plan.PolicyName.ValueString(), plan.ExtraConfig, nil, resp) {
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.PolicyJSON.IsNull() && !plan.PolicyJSON.IsUnknown() && plan.PolicyJSON.ValueString() != "" {
+		extraAttrs["policy_json"] = plan.PolicyJSON.ValueString()
+	}
+	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "kms_policy", plan.PolicyName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

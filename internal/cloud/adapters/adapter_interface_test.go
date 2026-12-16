@@ -110,3 +110,43 @@ func TestValidatePreApplySecurityOnUpdateAndPolicyControls(t *testing.T) {
 	}
 }
 
+func TestValidatePreApplySecurityNestedSecretsAndOPAFiltering(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("MULTICLOUD_MOCK_MODE", "true")
+
+	// Nested map[string]string (e.g. environment_variables) must be scanned for leaked secrets
+	_, err := CreateCloudResource(ctx, "aws", "serverless_function", "my-fn", "us-west-2", map[string]interface{}{
+		"environment_variables": map[string]string{
+			"AWS_KEY": "AKIAIOSFODNN7EXAMPLE",
+		},
+	})
+	if err == nil {
+		t.Errorf("expected CreateCloudResource to block AWS key inside nested environment_variables map")
+	}
+
+	// Nested slice must be scanned for leaked secrets
+	_, err = UpdateCloudResource(ctx, "gcp", "container_app", "my-app", "us-central1", map[string]interface{}{
+		"args": []string{"--token", "ghp_1234567890abcdefghijklmnopqrstuvwxyz"},
+	})
+	if err == nil {
+		t.Errorf("expected UpdateCloudResource to block GitHub PAT inside nested []string attribute")
+	}
+
+	// Sensitive provider keys must be stripped before OPA input construction
+	filtered := sanitizeAttrsForOPA(map[string]interface{}{
+		"aws_secret_key":      "super-secret",
+		"gcp_credentials":     `{"type":"service_account"}`,
+		"azure_client_secret": "az-secret",
+		"_client_manager":     struct{}{},
+		"cidr_block":          "10.0.0.0/16",
+	})
+	for _, secretKey := range []string{"aws_secret_key", "gcp_credentials", "azure_client_secret", "_client_manager"} {
+		if _, exists := filtered[secretKey]; exists {
+			t.Errorf("expected sensitive key %q to be filtered from OPA input", secretKey)
+		}
+	}
+	if filtered["cidr_block"] != "10.0.0.0/16" {
+		t.Errorf("expected benign attribute cidr_block to remain in OPA input")
+	}
+}
+

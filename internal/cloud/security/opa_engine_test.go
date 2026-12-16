@@ -96,4 +96,13 @@ deny[msg] {
 	if res.Passed {
 		t.Errorf("expected missing OPA_POLICY_PATH file to fail closed")
 	}
+
+	// Directory path must fail closed (non-regular file)
+	t.Setenv("OPA_POLICY_PATH", tmpDir)
+	res = EvaluateOPARegoPolicyWithAttrs("aws", "multicloud_storage_bucket", "test-bkt", "custom_rule", map[string]interface{}{
+		"encryption_enabled": true,
+	})
+	if res.Passed {
+		t.Errorf("expected directory OPA_POLICY_PATH to fail closed")
+	}
 }

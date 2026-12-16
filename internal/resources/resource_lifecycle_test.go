@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -57,5 +58,22 @@ func TestResourceConfigureNoop(t *testing.T) {
 
 	if resp.Diagnostics.HasError() {
 		t.Errorf("unexpected error on Configure with nil ProviderData")
+	}
+}
+
+func TestExtractStringMap(t *testing.T) {
+	if got := extractStringMap(types.MapNull(types.StringType)); got != nil {
+		t.Errorf("expected nil for null map, got %v", got)
+	}
+	m, diags := types.MapValue(types.StringType, map[string]attr.Value{
+		"ENV":   types.StringValue("prod"),
+		"EMPTY": types.StringNull(),
+	})
+	if diags.HasError() {
+		t.Fatalf("failed to build types.Map: %v", diags)
+	}
+	got := extractStringMap(m)
+	if len(got) != 1 || got["ENV"] != "prod" {
+		t.Errorf("unexpected extracted map: %v", got)
 	}
 }

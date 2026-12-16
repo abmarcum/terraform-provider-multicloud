@@ -116,7 +116,11 @@ func (r *ContainerAppResource) Create(ctx context.Context, req resource.CreateRe
 	} else {
 		plan.Region = types.StringNull()
 	}
-	res, err := adapters.CreateCloudResource(ctx, providerType, "container_app", plan.AppName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, nil))
+	extraAttrs := make(map[string]interface{}, 1)
+	if envVars := extractStringMap(plan.EnvironmentVariables); len(envVars) > 0 {
+		extraAttrs["environment_variables"] = envVars
+	}
+	res, err := adapters.CreateCloudResource(ctx, providerType, "container_app", plan.AppName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
 		resp.Diagnostics.AddError("Cloud Provision Error", err.Error())
 		return
@@ -188,7 +192,11 @@ func (r *ContainerAppResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "container_app", plan.AppName.ValueString(), plan.ExtraConfig, nil, resp) {
+	extraAttrs := make(map[string]interface{}, 1)
+	if envVars := extractStringMap(plan.EnvironmentVariables); len(envVars) > 0 {
+		extraAttrs["environment_variables"] = envVars
+	}
+	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "container_app", plan.AppName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

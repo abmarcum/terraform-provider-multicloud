@@ -15,10 +15,32 @@ func isReservedExtraConfigKey(k string) bool {
 	return adapters.IsSensitiveOrInternalKey(k)
 }
 
+// extractStringMap safely converts a Terraform types.Map of strings into a Go map[string]string.
+func extractStringMap(m types.Map) map[string]string {
+	if m.IsNull() || m.IsUnknown() {
+		return nil
+	}
+	elems := m.Elements()
+	if len(elems) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(elems))
+	for k, v := range elems {
+		if strVal, ok := v.(types.String); ok && !strVal.IsNull() && !strVal.IsUnknown() {
+			out[k] = strVal.ValueString()
+		}
+	}
+	return out
+}
+
 // buildResourceExtraAttrs merges provider-level default attributes from ClientManager,
 // resource-level extra_config map entries, and any resource-specific attributes.
 func buildResourceExtraAttrs(clientManager interface{}, providerType string, extraConfig types.Map, custom map[string]interface{}) map[string]interface{} {
-	attrs := make(map[string]interface{})
+	capacity := len(custom) + 8
+	if !extraConfig.IsNull() && !extraConfig.IsUnknown() {
+		capacity += len(extraConfig.Elements())
+	}
+	attrs := make(map[string]interface{}, capacity)
 
 	if !extraConfig.IsNull() && !extraConfig.IsUnknown() {
 		for k, v := range extraConfig.Elements() {
@@ -47,6 +69,10 @@ func buildResourceExtraAttrs(clientManager interface{}, providerType string, ext
 	return attrs
 }
 
+type defaultRegionProvider interface {
+	DefaultRegion(providerType string) string
+}
+
 // resolveProviderAndRegion determines the normalized cloud provider and region,
 // falling back to provider-level configuration defaults when region is omitted.
 func resolveProviderAndRegion(providerAttr, regionAttr types.String, clientManager interface{}) (string, string) {
@@ -61,7 +87,9 @@ func resolveProviderAndRegion(providerAttr, regionAttr types.String, clientManag
 	}
 
 	if reg == "" && clientManager != nil {
-		if cm, ok := clientManager.(adapters.ClientConfigProvider); ok {
+		if rp, ok := clientManager.(defaultRegionProvider); ok {
+			reg = rp.DefaultRegion(pType)
+		} else if cm, ok := clientManager.(adapters.ClientConfigProvider); ok {
 			defaults := cm.DefaultAttrs(pType)
 			if r, ok := defaults["provider_default_region"].(string); ok && r != "" {
 				reg = r

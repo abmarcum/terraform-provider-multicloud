@@ -146,6 +146,9 @@ func (r *VirtualMachineResource) Create(ctx context.Context, req resource.Create
 	if !plan.AssociatePublicIP.IsNull() && !plan.AssociatePublicIP.IsUnknown() {
 		extraAttrs["associate_public_ip"] = plan.AssociatePublicIP.ValueBool()
 	}
+	if tags := extractStringMap(plan.Tags); len(tags) > 0 {
+		extraAttrs["tags"] = tags
+	}
 
 	res, err := adapters.CreateCloudResource(ctx, providerType, "virtual_machine", plan.VMName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
@@ -235,6 +238,9 @@ func (r *VirtualMachineResource) Update(ctx context.Context, req resource.Update
 	}
 	if !plan.AssociatePublicIP.IsNull() && !plan.AssociatePublicIP.IsUnknown() {
 		extraAttrs["associate_public_ip"] = plan.AssociatePublicIP.ValueBool()
+	}
+	if tags := extractStringMap(plan.Tags); len(tags) > 0 {
+		extraAttrs["tags"] = tags
 	}
 	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "virtual_machine", plan.VMName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
