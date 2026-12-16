@@ -21,7 +21,7 @@ type ResourceMeta struct {
 
 func main() {
 	fmt.Println("======================================================================")
-	fmt.Println("  AUTOMATED TERRAFORM REGISTRY DOCUMENTATION GENERATOR (70 RESOURCES)")
+	fmt.Println("  AUTOMATED TERRAFORM REGISTRY DOCUMENTATION GENERATOR (96 RESOURCES)")
 	fmt.Println("======================================================================")
 
 	docsDir := "docs/resources"
@@ -1817,6 +1817,651 @@ func main() {
   extra_config = {
     "gcp_interception_port" = "15001"
   }
+}`,
+		},
+		{
+			Name:        "iam_policy_binding",
+			Category:    "IAM & Identity",
+			Description: "Unified IAM Policy Binding supporting AWS IAM Role Policy Attachments, GCP IAM Member Bindings, and Azure Role Assignments.",
+			AWS:         "aws_iam_role_policy_attachment",
+			GCP:         "google_project_iam_member",
+			Azure:       "azurerm_role_assignment",
+			HowItWorks:  "The `multicloud_iam_policy_binding` resource attaches least-privilege roles and optional conditional access expressions to cloud identities across AWS IAM, GCP IAM, and Azure RBAC.",
+			Attributes:  []string{"`binding_name` (String, Required) Unique identifier name for the binding.", "`principal` (String, Required) Identity principal (role ARN, service account email, or managed identity ID).", "`role_id` (String, Required) Policy ARN, IAM role name, or Azure role definition ID.", "`scope` (String, Optional) Target resource, project, or subscription scope.", "`condition_expression` (String, Optional) Conditional access expression."},
+			BasicExample: `resource "multicloud_iam_policy_binding" "basic" {
+  provider_type = "aws"
+  binding_name  = "app-storage-reader"
+  principal     = "arn:aws:iam::123456789012:role/app-role"
+  role_id       = "arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess"
+}`,
+			AdvancedExample: `resource "multicloud_iam_policy_binding" "gcp_advanced" {
+  provider_type        = "gcp"
+  binding_name         = "scoped-bucket-viewer"
+  principal            = "serviceAccount:app@my-proj.iam.gserviceaccount.com"
+  role_id              = "roles/storage.objectViewer"
+  scope                = "projects/my-proj"
+  condition_expression = "resource.name.startsWith('projects/_/buckets/prod-')"
+}`,
+		},
+		{
+			Name:        "audit_trail",
+			Category:    "Security",
+			Description: "Unified Cloud Audit Trail supporting AWS CloudTrail, GCP Cloud Audit Log Sinks, and Azure Monitor Diagnostic Settings.",
+			AWS:         "aws_cloudtrail",
+			GCP:         "google_logging_project_sink",
+			Azure:       "azurerm_monitor_diagnostic_setting",
+			HowItWorks:  "The `multicloud_audit_trail` resource provisions centralized, KMS-encrypted control-plane and data-plane audit trails across AWS CloudTrail, GCP Audit Sinks, and Azure Monitor.",
+			Attributes:  []string{"`trail_name` (String, Required) Audit trail identifier.", "`destination_bucket` (String, Required) Target storage bucket or workspace URI.", "`include_global_events` (Bool, Optional) Capture global IAM/billing events.", "`retention_days` (Int64, Optional) Log retention window in days.", "`encryption_enabled` (Bool, Optional) Enable KMS encryption at rest."},
+			BasicExample: `resource "multicloud_audit_trail" "basic" {
+  provider_type         = "aws"
+  trail_name            = "org-security-trail"
+  destination_bucket    = "s3://company-audit-logs"
+  include_global_events = true
+  encryption_enabled    = true
+}`,
+			AdvancedExample: `resource "multicloud_audit_trail" "azure_advanced" {
+  provider_type      = "azure"
+  trail_name         = "subscription-audit-trail"
+  destination_bucket = "/subscriptions/00000000/resourceGroups/sec-rg/providers/Microsoft.Storage/storageAccounts/auditstg"
+  retention_days     = 365
+  encryption_enabled = true
+}`,
+		},
+		{
+			Name:        "ddos_protection",
+			Category:    "Security",
+			Description: "Unified DDoS Protection Plan supporting AWS Shield Advanced, GCP Cloud Armor Managed Protection, and Azure DDoS Network Protection.",
+			AWS:         "aws_shield_protection",
+			GCP:         "google_compute_security_policy",
+			Azure:       "azurerm_network_ddos_protection_plan",
+			HowItWorks:  "The `multicloud_ddos_protection` resource enables always-on volumetric and Layer 7 DDoS mitigation for internet-facing workloads across AWS Shield, GCP Cloud Armor, and Azure DDoS Protection.",
+			Attributes:  []string{"`plan_name` (String, Required) DDoS protection plan identifier.", "`target_resource_id` (String, Optional) Target VPC, load balancer, or public IP ID.", "`protection_tier` (String, Optional) Protection tier ('standard' or 'advanced').", "`auto_mitigation` (Bool, Optional) Enable automated mitigation."},
+			BasicExample: `resource "multicloud_ddos_protection" "basic" {
+  provider_type   = "aws"
+  plan_name       = "prod-edge-shield"
+  protection_tier = "advanced"
+  auto_mitigation = true
+}`,
+			AdvancedExample: `resource "multicloud_ddos_protection" "azure_advanced" {
+  provider_type      = "azure"
+  plan_name          = "vnet-ddos-plan"
+  target_resource_id = "/subscriptions/00000000/resourceGroups/net-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet"
+  protection_tier    = "advanced"
+  auto_mitigation    = true
+}`,
+		},
+		{
+			Name:        "private_ca",
+			Category:    "Security",
+			Description: "Unified Private Certificate Authority supporting AWS Private CA, GCP Certificate Authority Service, and Azure Key Vault Managed HSM CA.",
+			AWS:         "aws_acmpca_certificate_authority",
+			GCP:         "google_privateca_certificate_authority",
+			Azure:       "Key Vault Managed HSM CA",
+			HowItWorks:  "The `multicloud_private_ca` resource provisions managed internal X.509 certificate authorities for mTLS, workload identity, and internal PKI across AWS, GCP, and Azure.",
+			Attributes:  []string{"`ca_name` (String, Required) Private CA identifier.", "`common_name` (String, Required) X.509 Common Name (CN).", "`key_algorithm` (String, Optional) Key algorithm ('RSA_2048', 'EC_P256', 'EC_P384').", "`validity_days` (Int64, Optional) Certificate lifetime in days.", "`ca_type` (String, Optional) 'ROOT' or 'SUBORDINATE'."},
+			BasicExample: `resource "multicloud_private_ca" "basic" {
+  provider_type = "gcp"
+  ca_name       = "internal-mesh-ca"
+  common_name   = "internal.example.com"
+  key_algorithm = "EC_P256"
+  ca_type       = "SUBORDINATE"
+}`,
+			AdvancedExample: `resource "multicloud_private_ca" "aws_advanced" {
+  provider_type = "aws"
+  ca_name       = "corp-root-ca"
+  common_name   = "Corp Root CA"
+  key_algorithm = "EC_P384"
+  validity_days = 3650
+  ca_type       = "ROOT"
+}`,
+		},
+		{
+			Name:        "org_policy",
+			Category:    "IAM & Identity",
+			Description: "Unified Organization Policy supporting AWS Organizations SCPs, GCP Organization Policies, and Azure Policy Assignments.",
+			AWS:         "aws_organizations_policy",
+			GCP:         "google_org_policy_policy",
+			Azure:       "azurerm_policy_assignment",
+			HowItWorks:  "The `multicloud_org_policy` resource enforces organization-wide guardrails (region restrictions, encryption mandates, service allowlists) across AWS Organizations, GCP Org Policies, and Azure Policy.",
+			Attributes:  []string{"`policy_name` (String, Required) Policy identifier.", "`target_scope` (String, Required) Target organization, OU, folder, project, or subscription.", "`policy_document` (String, Required) JSON/YAML policy rule document.", "`enforcement_mode` (String, Optional) 'ENFORCE' or 'DRY_RUN'."},
+			BasicExample: `resource "multicloud_org_policy" "basic" {
+  provider_type    = "aws"
+  policy_name      = "restrict-regions-scp"
+  target_scope     = "ou-abcd-12345678"
+  policy_document  = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
+  enforcement_mode = "ENFORCE"
+}`,
+			AdvancedExample: `resource "multicloud_org_policy" "gcp_advanced" {
+  provider_type    = "gcp"
+  policy_name      = "disable-serial-port"
+  target_scope     = "folders/1234567890"
+  policy_document  = "{\"constraint\":\"constraints/compute.disableSerialPortAccess\",\"enforce\":true}"
+  enforcement_mode = "ENFORCE"
+}`,
+		},
+		{
+			Name:        "kubernetes_node_pool",
+			Category:    "Container",
+			Description: "Unified Kubernetes Node Pool supporting AWS EKS Node Groups, GCP GKE Node Pools, and Azure AKS Agent Pools.",
+			AWS:         "aws_eks_node_group",
+			GCP:         "google_container_node_pool",
+			Azure:       "azurerm_kubernetes_cluster_node_pool",
+			HowItWorks:  "The `multicloud_kubernetes_node_pool` resource provisions autoscaling CPU, Arm64, Spot, or GPU worker node pools attached to managed Kubernetes clusters across AWS EKS, GCP GKE, and Azure AKS.",
+			Attributes:  []string{"`pool_name` (String, Required) Node pool identifier.", "`cluster_name` (String, Required) Parent Kubernetes cluster name.", "`instance_type` (String, Optional) Explicit node SKU.", "`architecture` (String, Optional) 'x86_64', 'arm64', or 'gpu'.", "`min_nodes` (Int64, Optional) Minimum node count.", "`max_nodes` (Int64, Optional) Maximum node count.", "`spot_enabled` (Bool, Optional) Use spot/preemptible capacity.", "`labels` (Map[String], Optional) Kubernetes node labels."},
+			BasicExample: `resource "multicloud_kubernetes_node_pool" "basic" {
+  provider_type = "aws"
+  pool_name     = "graviton-workers"
+  cluster_name  = "prod-eks-cluster"
+  instance_type = "t4g.large"
+  architecture  = "arm64"
+  min_nodes     = 2
+  max_nodes     = 10
+}`,
+			AdvancedExample: `resource "multicloud_kubernetes_node_pool" "gcp_advanced" {
+  provider_type = "gcp"
+  pool_name     = "spot-batch-pool"
+  cluster_name  = "prod-gke-cluster"
+  instance_type = "t2a-standard-4"
+  architecture  = "arm64"
+  spot_enabled  = true
+  min_nodes     = 0
+  max_nodes     = 20
+  labels        = { "workload" = "batch" }
+}`,
+		},
+		{
+			Name:        "gpu_cluster",
+			Category:    "Compute",
+			Description: "Unified GPU Compute Cluster supporting AWS EC2 Capacity Blocks/Batch, GCP GKE/Vertex GPU Pools, and Azure ND-Series VMSS.",
+			AWS:         "EC2 Capacity Block / AWS Batch",
+			GCP:         "GKE / Vertex AI GPU Pool",
+			Azure:       "Azure ND-Series VMSS",
+			HowItWorks:  "The `multicloud_gpu_cluster` resource provisions high-throughput GPU compute clusters with EFA, GPUDirect, or InfiniBand networking for distributed AI training and inference.",
+			Attributes:  []string{"`cluster_name` (String, Required) GPU cluster identifier.", "`gpu_type` (String, Required) GPU accelerator model (e.g., 'nvidia-h100', 'nvidia-a100', 'nvidia-l4').", "`gpu_count` (Int64, Optional) GPUs per node.", "`node_count` (Int64, Optional) Number of GPU nodes.", "`subnet_id` (String, Optional) Private VPC subnet ID.", "`interconnect_type` (String, Optional) 'EFA', 'GPUDirect', or 'InfiniBand'."},
+			BasicExample: `resource "multicloud_gpu_cluster" "basic" {
+  provider_type     = "gcp"
+  cluster_name      = "llm-training-pool"
+  gpu_type          = "nvidia-h100"
+  gpu_count         = 8
+  node_count        = 4
+  interconnect_type = "GPUDirect"
+}`,
+			AdvancedExample: `resource "multicloud_gpu_cluster" "aws_advanced" {
+  provider_type     = "aws"
+  cluster_name      = "efa-training-cluster"
+  gpu_type          = "nvidia-h100"
+  gpu_count         = 8
+  node_count        = 2
+  interconnect_type = "EFA"
+  extra_config      = { "aws_placement_group" = "cluster-pg-1" }
+}`,
+		},
+		{
+			Name:        "vm_image",
+			Category:    "Compute",
+			Description: "Unified Golden VM Image supporting AWS AMI, GCP Compute Engine Images, and Azure Compute Gallery Images.",
+			AWS:         "aws_ami",
+			GCP:         "google_compute_image",
+			Azure:       "azurerm_shared_image",
+			HowItWorks:  "The `multicloud_vm_image` resource registers hardened, encrypted golden operating system images across AWS AMIs, GCP Compute Images, and Azure Compute Galleries.",
+			Attributes:  []string{"`image_name` (String, Required) Golden image identifier.", "`source_image_uri` (String, Required) Source snapshot, VHD, or storage URI.", "`os_type` (String, Optional) 'linux' or 'windows'.", "`architecture` (String, Optional) 'x86_64' or 'arm64'.", "`encryption_enabled` (Bool, Optional) Enable KMS encryption."},
+			BasicExample: `resource "multicloud_vm_image" "basic" {
+  provider_type      = "aws"
+  image_name         = "hardened-ubuntu-2404-arm64"
+  source_image_uri   = "s3://golden-images/ubuntu-2404.raw"
+  os_type            = "linux"
+  architecture       = "arm64"
+  encryption_enabled = true
+}`,
+			AdvancedExample: `resource "multicloud_vm_image" "azure_advanced" {
+  provider_type      = "azure"
+  image_name         = "cis-rhel9-base"
+  source_image_uri   = "https://images.blob.core.windows.net/vhds/rhel9.vhd"
+  os_type            = "linux"
+  architecture       = "x86_64"
+  encryption_enabled = true
+}`,
+		},
+		{
+			Name:        "cron_job",
+			Category:    "Compute",
+			Description: "Unified Scheduled Cron Job supporting AWS EventBridge Scheduler, GCP Cloud Scheduler, and Azure Container Apps Jobs.",
+			AWS:         "aws_scheduler_schedule",
+			GCP:         "google_cloud_scheduler_job",
+			Azure:       "azurerm_container_app_job",
+			HowItWorks:  "The `multicloud_cron_job` resource configures managed serverless cron schedules that invoke HTTPS webhooks, queues, or functions across AWS, GCP, and Azure.",
+			Attributes:  []string{"`job_name` (String, Required) Scheduled job identifier.", "`schedule_cron` (String, Required) Cron expression.", "`target_endpoint` (String, Required) Target HTTPS endpoint or queue URI.", "`http_method` (String, Optional) HTTP method ('POST', 'GET', 'PUT').", "`payload` (String, Optional) JSON request payload.", "`timezone` (String, Optional) IANA timezone."},
+			BasicExample: `resource "multicloud_cron_job" "basic" {
+  provider_type   = "gcp"
+  job_name        = "nightly-report-trigger"
+  schedule_cron   = "0 2 * * *"
+  target_endpoint = "https://api.example.com/internal/reports/run"
+  http_method     = "POST"
+  timezone        = "UTC"
+}`,
+			AdvancedExample: `resource "multicloud_cron_job" "aws_advanced" {
+  provider_type   = "aws"
+  job_name        = "hourly-cache-warmup"
+  schedule_cron   = "0 * * * *"
+  target_endpoint = "https://api.example.com/internal/warmup"
+  http_method     = "POST"
+  payload         = "{\"scope\":\"global\"}"
+  timezone        = "America/Chicago"
+}`,
+		},
+		{
+			Name:        "spot_pool",
+			Category:    "Compute",
+			Description: "Unified Spot Compute Pool supporting AWS EC2 Fleet Spot, GCP Spot MIGs, and Azure Spot VM Scale Sets.",
+			AWS:         "aws_ec2_fleet",
+			GCP:         "Spot Managed Instance Group",
+			Azure:       "Spot VM Scale Set",
+			HowItWorks:  "The `multicloud_spot_pool` resource provisions diversified preemptible/spot compute fleets with price caps and capacity-optimized placement across AWS, GCP, and Azure.",
+			Attributes:  []string{"`pool_name` (String, Required) Spot pool identifier.", "`instance_types` (List[String], Required) Candidate SKUs.", "`target_capacity` (Int64, Optional) Desired capacity.", "`max_price_usd` (Float64, Optional) Max hourly bid in USD.", "`allocation_strategy` (String, Optional) Placement strategy."},
+			BasicExample: `resource "multicloud_spot_pool" "basic" {
+  provider_type       = "aws"
+  pool_name           = "ci-runners-spot"
+  instance_types      = ["t4g.large", "m7g.large", "c7g.large"]
+  target_capacity     = 10
+  max_price_usd       = 0.05
+  allocation_strategy = "price-capacity-optimized"
+}`,
+			AdvancedExample: `resource "multicloud_spot_pool" "gcp_advanced" {
+  provider_type   = "gcp"
+  pool_name       = "render-farm-spot"
+  instance_types  = ["n2-standard-4", "e2-standard-4"]
+  target_capacity = 25
+  max_price_usd   = 0.08
+}`,
+		},
+		{
+			Name:        "direct_connect",
+			Category:    "Networking",
+			Description: "Unified Dedicated Hybrid Interconnect supporting AWS Direct Connect, GCP Cloud Interconnect, and Azure ExpressRoute.",
+			AWS:         "aws_dx_connection",
+			GCP:         "google_compute_interconnect_attachment",
+			Azure:       "azurerm_express_route_circuit",
+			HowItWorks:  "The `multicloud_direct_connect` resource provisions dedicated private fiber interconnects with BGP routing between on-premises colocation facilities and cloud VPCs/VNets.",
+			Attributes:  []string{"`connection_name` (String, Required) Interconnect identifier.", "`bandwidth_gbps` (Int64, Required) Circuit bandwidth in Gbps.", "`location` (String, Required) Peering colocation PoP.", "`vlan_id` (Int64, Optional) IEEE 802.1Q VLAN tag.", "`bgp_asn` (Int64, Optional) Customer BGP ASN."},
+			BasicExample: `resource "multicloud_direct_connect" "basic" {
+  provider_type   = "aws"
+  connection_name = "dc-equinix-ch1"
+  bandwidth_gbps  = 10
+  location        = "EqCH1"
+  vlan_id         = 100
+  bgp_asn         = 65001
+}`,
+			AdvancedExample: `resource "multicloud_direct_connect" "azure_advanced" {
+  provider_type   = "azure"
+  connection_name = "er-chicago-primary"
+  bandwidth_gbps  = 10
+  location        = "Chicago"
+  bgp_asn         = 65002
+}`,
+		},
+		{
+			Name:        "flow_log",
+			Category:    "Networking",
+			Description: "Unified VPC Flow Log supporting AWS VPC Flow Logs, GCP VPC Flow Logs, and Azure Network Watcher Flow Logs.",
+			AWS:         "aws_flow_log",
+			GCP:         "VPC Flow Logs",
+			Azure:       "azurerm_network_watcher_flow_log",
+			HowItWorks:  "The `multicloud_flow_log` resource captures IP traffic telemetry across virtual networks and subnets and streams records to object storage or log workspaces for security analytics.",
+			Attributes:  []string{"`log_name` (String, Required) Flow log identifier.", "`network_id` (String, Required) Target VPC/VNet or subnet ID.", "`destination_uri` (String, Required) Destination bucket or log workspace URI.", "`traffic_type` (String, Optional) 'ALL', 'ACCEPT', or 'REJECT'.", "`aggregation_interval_sec` (Int64, Optional) Aggregation interval in seconds."},
+			BasicExample: `resource "multicloud_flow_log" "basic" {
+  provider_type   = "aws"
+  log_name        = "prod-vpc-flow-logs"
+  network_id      = "vpc-0123456789abcdef0"
+  destination_uri = "s3://company-flow-logs"
+  traffic_type    = "ALL"
+}`,
+			AdvancedExample: `resource "multicloud_flow_log" "gcp_advanced" {
+  provider_type            = "gcp"
+  log_name                 = "gke-subnet-flows"
+  network_id               = "projects/my-proj/regions/us-central1/subnetworks/gke-subnet"
+  destination_uri          = "gs://company-flow-logs-gcp"
+  traffic_type             = "ALL"
+  aggregation_interval_sec = 60
+}`,
+		},
+		{
+			Name:        "network_firewall",
+			Category:    "Networking",
+			Description: "Unified Stateful Network Firewall supporting AWS Network Firewall, GCP Cloud NGFW, and Azure Firewall.",
+			AWS:         "aws_networkfirewall_firewall",
+			GCP:         "google_network_security_firewall_endpoint",
+			Azure:       "azurerm_firewall",
+			HowItWorks:  "The `multicloud_network_firewall` resource deploys stateful L3-L7 deep packet inspection and threat-intelligence firewalls across AWS Network Firewall, GCP Cloud NGFW, and Azure Firewall.",
+			Attributes:  []string{"`firewall_name` (String, Required) Firewall identifier.", "`network_id` (String, Required) Protected virtual network ID.", "`policy_json` (String, Optional) Firewall inspection rule policy JSON.", "`logging_enabled` (Bool, Optional) Enable alert/flow logs.", "`threat_intel_mode` (String, Optional) 'ALERT', 'DENY', or 'OFF'."},
+			BasicExample: `resource "multicloud_network_firewall" "basic" {
+  provider_type     = "aws"
+  firewall_name     = "egress-inspection-fw"
+  network_id        = "vpc-0123456789abcdef0"
+  logging_enabled   = true
+  threat_intel_mode = "DENY"
+}`,
+			AdvancedExample: `resource "multicloud_network_firewall" "azure_advanced" {
+  provider_type     = "azure"
+  firewall_name     = "hub-azfw-prod"
+  network_id        = "/subscriptions/00000000/resourceGroups/hub-rg/providers/Microsoft.Network/virtualNetworks/hub-vnet"
+  policy_json       = "{\"allow_egress_domains\":[\"*.googleapis.com\"]}"
+  logging_enabled   = true
+  threat_intel_mode = "DENY"
+}`,
+		},
+		{
+			Name:        "private_service",
+			Category:    "Networking",
+			Description: "Unified Private Service Publisher supporting AWS PrivateLink Endpoint Services, GCP Private Service Connect, and Azure Private Link Services.",
+			AWS:         "aws_vpc_endpoint_service",
+			GCP:         "google_compute_service_attachment",
+			Azure:       "azurerm_private_link_service",
+			HowItWorks:  "The `multicloud_private_service` resource publishes internal services privately across VPC/account boundaries without traversing the public internet.",
+			Attributes:  []string{"`service_name` (String, Required) Published service identifier.", "`target_load_balancer_id` (String, Required) Backing internal load balancer ID.", "`acceptance_required` (Bool, Optional) Require explicit producer approval.", "`allowed_principals` (List[String], Optional) Permitted consumer account/project IDs."},
+			BasicExample: `resource "multicloud_private_service" "basic" {
+  provider_type           = "aws"
+  service_name            = "payments-privatelink-svc"
+  target_load_balancer_id = "arn:aws:elasticloadbalancing:us-west-2:123456789012:loadbalancer/net/payments-nlb/1234"
+  acceptance_required     = true
+}`,
+			AdvancedExample: `resource "multicloud_private_service" "gcp_advanced" {
+  provider_type           = "gcp"
+  service_name            = "analytics-psc-attachment"
+  target_load_balancer_id = "projects/my-proj/regions/us-central1/forwardingRules/internal-ilb"
+  acceptance_required     = true
+  allowed_principals      = ["consumer-project-a", "consumer-project-b"]
+}`,
+		},
+		{
+			Name:        "ingress_certificate_map",
+			Category:    "Networking",
+			Description: "Unified Ingress TLS Certificate Mapping supporting AWS ALB Listener Certificates, GCP Certificate Manager Maps, and Azure Front Door/App Gateway TLS Bindings.",
+			AWS:         "ALB Listener Certificate",
+			GCP:         "google_certificate_manager_certificate_map",
+			Azure:       "App Gateway / Front Door TLS Binding",
+			HowItWorks:  "The `multicloud_ingress_certificate_map` resource binds managed TLS certificates to SNI hostnames and enforces minimum TLS versions on edge load balancers.",
+			Attributes:  []string{"`map_name` (String, Required) Certificate mapping identifier.", "`hostname` (String, Required) SNI FQDN hostname.", "`certificate_id` (String, Required) Managed TLS certificate ID.", "`load_balancer_id` (String, Required) Target load balancer or listener ID.", "`min_tls_version` (String, Optional) Minimum TLS version ('TLSv1.2' or 'TLSv1.3')."},
+			BasicExample: `resource "multicloud_ingress_certificate_map" "basic" {
+  provider_type    = "gcp"
+  map_name         = "api-tls-map"
+  hostname         = "api.example.com"
+  certificate_id   = "projects/my-proj/locations/global/certificates/api-cert"
+  load_balancer_id = "projects/my-proj/global/targetHttpsProxies/api-proxy"
+  min_tls_version  = "TLSv1.3"
+}`,
+			AdvancedExample: `resource "multicloud_ingress_certificate_map" "aws_advanced" {
+  provider_type    = "aws"
+  map_name         = "checkout-alb-tls"
+  hostname         = "checkout.example.com"
+  certificate_id   = "arn:aws:acm:us-west-2:123456789012:certificate/abcd-1234"
+  load_balancer_id = "arn:aws:elasticloadbalancing:us-west-2:123456789012:listener/app/web/1234/5678"
+  min_tls_version  = "TLSv1.3"
+}`,
+		},
+		{
+			Name:        "db_read_replica",
+			Category:    "Database",
+			Description: "Unified Relational Database Read Replica supporting AWS RDS Read Replicas, GCP Cloud SQL Read Replicas, and Azure Flexible Server Replicas.",
+			AWS:         "aws_db_instance (replicate_source_db)",
+			GCP:         "google_sql_database_instance (READ_REPLICA)",
+			Azure:       "PostgreSQL / MySQL Flexible Server Replica",
+			HowItWorks:  "The `multicloud_db_read_replica` resource provisions asynchronous read replicas for horizontal read scaling and cross-region disaster recovery while enforcing non-public access policies.",
+			Attributes:  []string{"`replica_name` (String, Required) Read replica identifier.", "`source_db_id` (String, Required) Primary database identifier.", "`size_tier` (String, Optional) Compute tier ('small', 'medium', 'large').", "`publicly_accessible` (Bool, Optional) Must remain false per security policy.", "`kms_key_id` (String, Optional) Customer-managed KMS key ID."},
+			BasicExample: `resource "multicloud_db_read_replica" "basic" {
+  provider_type       = "aws"
+  replica_name        = "prod-orders-replica-east"
+  source_db_id        = "prod-orders-db"
+  size_tier           = "medium"
+  publicly_accessible = false
+}`,
+			AdvancedExample: `resource "multicloud_db_read_replica" "gcp_advanced" {
+  provider_type       = "gcp"
+  replica_name        = "analytics-sql-replica"
+  source_db_id        = "primary-postgres-sql"
+  size_tier           = "large"
+  publicly_accessible = false
+  kms_key_id          = "projects/my-proj/locations/us-central1/keyRings/db/cryptoKeys/sql-key"
+}`,
+		},
+		{
+			Name:        "graph_database",
+			Category:    "Database",
+			Description: "Unified Managed Graph Database supporting AWS Neptune, GCP Spanner Graph, and Azure Cosmos DB for Gremlin.",
+			AWS:         "aws_neptune_cluster",
+			GCP:         "Spanner Graph",
+			Azure:       "Cosmos DB Gremlin API",
+			HowItWorks:  "The `multicloud_graph_database` resource provisions managed property-graph clusters supporting Gremlin, openCypher, and GQL with mandatory encryption at rest.",
+			Attributes:  []string{"`database_name` (String, Required) Graph database identifier.", "`query_language` (String, Optional) 'gremlin', 'opencypher', or 'gql'.", "`size_tier` (String, Optional) Compute tier.", "`encryption_enabled` (Bool, Optional) Enable encryption at rest.", "`backup_retention_days` (Int64, Optional) Snapshot retention days."},
+			BasicExample: `resource "multicloud_graph_database" "basic" {
+  provider_type      = "aws"
+  database_name      = "fraud-detection-graph"
+  query_language     = "opencypher"
+  size_tier          = "medium"
+  encryption_enabled = true
+}`,
+			AdvancedExample: `resource "multicloud_graph_database" "azure_advanced" {
+  provider_type         = "azure"
+  database_name         = "knowledge-graph-cosmos"
+  query_language        = "gremlin"
+  size_tier             = "large"
+  encryption_enabled    = true
+  backup_retention_days = 14
+}`,
+		},
+		{
+			Name:        "timeseries_db",
+			Category:    "Database",
+			Description: "Unified Time-Series Database supporting AWS Timestream, GCP Bigtable Time-Series, and Azure Data Explorer (Kusto).",
+			AWS:         "aws_timestreamwrite_database",
+			GCP:         "Bigtable Time-Series",
+			Azure:       "azurerm_kusto_cluster",
+			HowItWorks:  "The `multicloud_timeseries_db` resource provisions high-ingest time-series databases with hot memory and cold storage retention tiers for IoT and observability telemetry.",
+			Attributes:  []string{"`database_name` (String, Required) Time-series database identifier.", "`retention_days` (Int64, Optional) Cold storage retention days.", "`memory_retention_hours` (Int64, Optional) Hot in-memory retention hours.", "`encryption_enabled` (Bool, Optional) Enable encryption at rest."},
+			BasicExample: `resource "multicloud_timeseries_db" "basic" {
+  provider_type          = "aws"
+  database_name          = "iot-sensor-metrics"
+  memory_retention_hours = 24
+  retention_days         = 365
+  encryption_enabled     = true
+}`,
+			AdvancedExample: `resource "multicloud_timeseries_db" "azure_advanced" {
+  provider_type      = "azure"
+  database_name      = "telemetry-kusto-db"
+  retention_days     = 180
+  encryption_enabled = true
+}`,
+		},
+		{
+			Name:        "storage_lifecycle_policy",
+			Category:    "Storage",
+			Description: "Unified Object Storage Lifecycle Policy supporting AWS S3 Lifecycle Rules, GCP GCS Object Lifecycle, and Azure Blob Management Policies.",
+			AWS:         "aws_s3_bucket_lifecycle_configuration",
+			GCP:         "GCS lifecycle_rule",
+			Azure:       "azurerm_storage_management_policy",
+			HowItWorks:  "The `multicloud_storage_lifecycle_policy` resource automates archival storage tier transitions and object expiration for FinOps storage cost governance.",
+			Attributes:  []string{"`policy_name` (String, Required) Lifecycle policy identifier.", "`bucket_name` (String, Required) Target storage bucket name.", "`transition_days` (Int64, Optional) Days before transitioning to archive tier.", "`target_storage_class` (String, Optional) 'GLACIER', 'ARCHIVE', or 'COLDLINE'.", "`expiration_days` (Int64, Optional) Days before object expiration."},
+			BasicExample: `resource "multicloud_storage_lifecycle_policy" "basic" {
+  provider_type        = "aws"
+  policy_name          = "archive-logs-90d"
+  bucket_name          = "prod-app-logs"
+  transition_days      = 90
+  target_storage_class = "GLACIER"
+  expiration_days      = 365
+}`,
+			AdvancedExample: `resource "multicloud_storage_lifecycle_policy" "gcp_advanced" {
+  provider_type        = "gcp"
+  policy_name          = "coldline-backups"
+  bucket_name          = "prod-gcs-backups"
+  transition_days      = 30
+  target_storage_class = "COLDLINE"
+  expiration_days      = 730
+}`,
+		},
+		{
+			Name:        "backup_plan",
+			Category:    "Disaster Recovery",
+			Description: "Unified Automated Backup Plan supporting AWS Backup Plans, GCP Backup & DR Plans, and Azure Data Protection Backup Policies.",
+			AWS:         "aws_backup_plan",
+			GCP:         "google_backup_dr_backup_plan",
+			Azure:       "azurerm_data_protection_backup_policy",
+			HowItWorks:  "The `multicloud_backup_plan` resource defines scheduled snapshot policies, retention windows, and optional cross-region DR copies targeting a `multicloud_backup_vault`.",
+			Attributes:  []string{"`plan_name` (String, Required) Backup plan identifier.", "`vault_name` (String, Required) Target backup vault name.", "`schedule_cron` (String, Required) Cron schedule expression.", "`retention_days` (Int64, Optional) Recovery point retention days.", "`cross_region_copy` (Bool, Optional) Replicate snapshots across regions."},
+			BasicExample: `resource "multicloud_backup_plan" "basic" {
+  provider_type     = "aws"
+  plan_name         = "daily-prod-backup"
+  vault_name        = "prod-dr-vault"
+  schedule_cron     = "0 3 * * *"
+  retention_days    = 35
+  cross_region_copy = true
+}`,
+			AdvancedExample: `resource "multicloud_backup_plan" "gcp_advanced" {
+  provider_type     = "gcp"
+  plan_name         = "weekly-compliance-backup"
+  vault_name        = "compliance-vault-gcp"
+  schedule_cron     = "0 4 * * 0"
+  retention_days    = 365
+  cross_region_copy = true
+}`,
+		},
+		{
+			Name:        "data_catalog",
+			Category:    "Analytics",
+			Description: "Unified Enterprise Data Catalog supporting AWS Glue Data Catalog, GCP Dataplex, and Azure Microsoft Purview.",
+			AWS:         "aws_glue_catalog_database",
+			GCP:         "google_dataplex_lake",
+			Azure:       "azurerm_purview_account",
+			HowItWorks:  "The `multicloud_data_catalog` resource provisions unified schema registries and data lake governance catalogs with encryption at rest across AWS Glue, GCP Dataplex, and Azure Purview.",
+			Attributes:  []string{"`catalog_name` (String, Required) Data catalog identifier.", "`description` (String, Optional) Catalog description.", "`location_uri` (String, Optional) Root data lake URI.", "`encryption_enabled` (Bool, Optional) Enable KMS encryption."},
+			BasicExample: `resource "multicloud_data_catalog" "basic" {
+  provider_type      = "aws"
+  catalog_name       = "enterprise_lake_catalog"
+  location_uri       = "s3://company-data-lake/curated/"
+  encryption_enabled = true
+}`,
+			AdvancedExample: `resource "multicloud_data_catalog" "gcp_advanced" {
+  provider_type      = "gcp"
+  catalog_name       = "analytics-dataplex-lake"
+  description        = "Unified governed data mesh"
+  location_uri       = "gs://company-data-lake-gcp/"
+  encryption_enabled = true
+}`,
+		},
+		{
+			Name:        "email_service",
+			Category:    "Messaging",
+			Description: "Unified Transactional Email Service supporting AWS SES v2, GCP Email Relay, and Azure Communication Services Email.",
+			AWS:         "aws_sesv2_email_identity",
+			GCP:         "Email Relay / PubSub Bridge",
+			Azure:       "azurerm_email_communication_service",
+			HowItWorks:  "The `multicloud_email_service` resource configures verified sending domains, DKIM signing, and SPF-aligned MAIL FROM subdomains for transactional email delivery.",
+			Attributes:  []string{"`identity_name` (String, Required) Email identity identifier.", "`domain_name` (String, Required) Verified sending domain.", "`dkim_enabled` (Bool, Optional) Enable DKIM signing.", "`mail_from_domain` (String, Optional) Custom MAIL FROM subdomain."},
+			BasicExample: `resource "multicloud_email_service" "basic" {
+  provider_type    = "aws"
+  identity_name    = "transactional-mailer"
+  domain_name      = "mail.example.com"
+  dkim_enabled     = true
+  mail_from_domain = "bounce.mail.example.com"
+}`,
+			AdvancedExample: `resource "multicloud_email_service" "azure_advanced" {
+  provider_type = "azure"
+  identity_name = "notifications-acs-email"
+  domain_name   = "notify.example.com"
+  dkim_enabled  = true
+}`,
+		},
+		{
+			Name:        "notification_channel",
+			Category:    "Observability",
+			Description: "Unified Alert Notification Channel supporting AWS SNS Subscriptions/Chatbot, GCP Cloud Monitoring Notification Channels, and Azure Monitor Action Groups.",
+			AWS:         "aws_sns_topic_subscription",
+			GCP:         "google_monitoring_notification_channel",
+			Azure:       "azurerm_monitor_action_group",
+			HowItWorks:  "The `multicloud_notification_channel` resource routes metric, budget, and security alerts to email, Slack, PagerDuty, or HTTPS webhooks across AWS, GCP, and Azure.",
+			Attributes:  []string{"`channel_name` (String, Required) Notification channel identifier.", "`channel_type` (String, Required) 'email', 'slack', 'pagerduty', or 'webhook'.", "`endpoint` (String, Required) Destination address or HTTPS webhook URL.", "`enabled` (Bool, Optional) Enable delivery."},
+			BasicExample: `resource "multicloud_notification_channel" "basic" {
+  provider_type = "gcp"
+  channel_name  = "sre-oncall-email"
+  channel_type  = "email"
+  endpoint      = "sre-alerts@example.com"
+  enabled       = true
+}`,
+			AdvancedExample: `resource "multicloud_notification_channel" "azure_advanced" {
+  provider_type = "azure"
+  channel_name  = "ops-webhook-action-group"
+  channel_type  = "webhook"
+  endpoint      = "https://alerts.example.com/hooks/multicloud"
+  enabled       = true
+}`,
+		},
+		{
+			Name:        "synthetic_canary",
+			Category:    "Observability",
+			Description: "Unified Synthetic Monitoring Canary supporting AWS CloudWatch Synthetics, GCP Cloud Monitoring Uptime Checks, and Azure Application Insights Standard Tests.",
+			AWS:         "aws_synthetics_canary",
+			GCP:         "google_monitoring_uptime_check_config",
+			Azure:       "azurerm_application_insights_standard_web_test",
+			HowItWorks:  "The `multicloud_synthetic_canary` resource executes scheduled synthetic availability and multi-step HTTP probes against critical endpoints with pre-apply secret scanning on probe scripts.",
+			Attributes:  []string{"`canary_name` (String, Required) Canary identifier.", "`target_url` (String, Required) Probed HTTPS URL.", "`schedule_minutes` (Int64, Optional) Interval in minutes.", "`script_content` (String, Optional) Custom synthetic probe script.", "`timeout_seconds` (Int64, Optional) Timeout in seconds."},
+			BasicExample: `resource "multicloud_synthetic_canary" "basic" {
+  provider_type    = "aws"
+  canary_name      = "checkout-health-canary"
+  target_url       = "https://api.example.com/healthz"
+  schedule_minutes = 5
+  timeout_seconds  = 15
+}`,
+			AdvancedExample: `resource "multicloud_synthetic_canary" "gcp_advanced" {
+  provider_type    = "gcp"
+  canary_name      = "global-login-uptime"
+  target_url       = "https://auth.example.com/ready"
+  schedule_minutes = 1
+  timeout_seconds  = 10
+}`,
+		},
+		{
+			Name:        "ai_guardrail",
+			Category:    "Analytics",
+			Description: "Unified AI Safety Guardrail supporting AWS Bedrock Guardrails, GCP Model Armor Templates, and Azure AI Content Safety Policies.",
+			AWS:         "aws_bedrock_guardrail",
+			GCP:         "Model Armor Template",
+			Azure:       "Azure AI Content Safety Policy",
+			HowItWorks:  "The `multicloud_ai_guardrail` resource enforces PII redaction, prompt-injection shields, and blocked-topic content filters for generative AI endpoints across AWS Bedrock, GCP Model Armor, and Azure AI.",
+			Attributes:  []string{"`guardrail_name` (String, Required) Guardrail identifier.", "`blocked_topics` (List[String], Optional) Denied topic categories.", "`pii_redaction_enabled` (Bool, Optional) Mask PII in prompts and outputs.", "`prompt_injection_shield` (Bool, Optional) Block prompt injection/jailbreak attempts.", "`policy_json` (String, Optional) Custom content filter threshold policy JSON."},
+			BasicExample: `resource "multicloud_ai_guardrail" "basic" {
+  provider_type           = "aws"
+  guardrail_name          = "enterprise-llm-safety"
+  blocked_topics          = ["financial_advice", "medical_diagnosis"]
+  pii_redaction_enabled   = true
+  prompt_injection_shield = true
+}`,
+			AdvancedExample: `resource "multicloud_ai_guardrail" "gcp_advanced" {
+  provider_type           = "gcp"
+  guardrail_name          = "vertex-model-armor-prod"
+  pii_redaction_enabled   = true
+  prompt_injection_shield = true
+  policy_json             = "{\"severity_threshold\":\"MEDIUM\"}"
+}`,
+		},
+		{
+			Name:        "model_registry",
+			Category:    "Analytics",
+			Description: "Unified ML Model Registry supporting AWS SageMaker Model Registry, GCP Vertex AI Model Registry, and Azure ML Registries.",
+			AWS:         "aws_sagemaker_model_package_group",
+			GCP:         "Vertex AI Model Registry",
+			Azure:       "Azure ML Registry",
+			HowItWorks:  "The `multicloud_model_registry` resource manages versioned, KMS-encrypted machine learning model artifacts and promotion lifecycles across AWS SageMaker, GCP Vertex AI, and Azure ML.",
+			Attributes:  []string{"`registry_name` (String, Required) Model registry identifier.", "`framework` (String, Optional) ML framework ('pytorch', 'tensorflow', 'onnx', 'xgboost').", "`description` (String, Optional) Registry description.", "`encryption_enabled` (Bool, Optional) Enable KMS encryption for model weights."},
+			BasicExample: `resource "multicloud_model_registry" "basic" {
+  provider_type      = "aws"
+  registry_name      = "fraud-classifier-models"
+  framework          = "pytorch"
+  description        = "Production fraud scoring model lineage"
+  encryption_enabled = true
+}`,
+			AdvancedExample: `resource "multicloud_model_registry" "gcp_advanced" {
+  provider_type      = "gcp"
+  registry_name      = "recommender-vertex-registry"
+  framework          = "onnx"
+  encryption_enabled = true
 }`,
 		},
 	}
