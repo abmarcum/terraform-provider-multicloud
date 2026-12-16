@@ -1,6 +1,124 @@
-# Multi-Cloud Terraform Provider (`terraform-provider-multicloud`) Resources Reference Manual
+# Multi-Cloud Terraform Provider (`terraform-provider-multicloud`) Resources Reference Manual (`v0.2.0`)
 
-This technical manual details the complete schema attributes, required/optional parameters, read-only values, cloud targets, and `extra_config` escape hatches for all **96 unified resources** and **10 data sources** provided by `terraform-provider-multicloud`.
+This technical manual details the cross-cloud mapping matrix, schema attributes, required/optional parameters, read-only values, cloud targets, and `extra_config` escape hatches for all **96 unified resources** and **10 data sources** in **`v0.2.0`**.
+
+---
+
+## Complete Resource Mapping Matrix (96 Resources)
+
+| Category | Unified Resource (`multicloud_*`) | AWS Target (`hashicorp/aws`) | GCP Target (`hashicorp/google`) | Azure Target (`hashicorp/azurerm`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Analytics** | [`multicloud_ai_endpoint`](resources/ai_endpoint.md) | `aws_sagemaker_endpoint` | `google_vertex_ai_endpoint` | `azurerm_cognitive_account` |
+| **Analytics** | [`multicloud_ai_guardrail`](resources/ai_guardrail.md) | `aws_bedrock_guardrail` | Model Armor Template | Azure AI Content Safety Policy |
+| **Analytics** | [`multicloud_data_catalog`](resources/data_catalog.md) | `aws_glue_catalog_database` | `google_dataplex_lake` | `azurerm_purview_account` |
+| **Analytics** | [`multicloud_data_pipeline`](resources/data_pipeline.md) | `aws_glue_crawler` | `google_dataflow_job` | `azurerm_data_factory_pipeline` |
+| **Analytics** | [`multicloud_data_warehouse`](resources/data_warehouse.md) | `aws_redshift_cluster` | `google_bigquery_dataset` | `azurerm_synapse_workspace` |
+| **Analytics** | [`multicloud_feature_store`](resources/feature_store.md) | `aws_sagemaker_feature_group` | `google_vertex_ai_featurestore` | `azurerm_machine_learning_workspace` |
+| **Analytics** | [`multicloud_model_registry`](resources/model_registry.md) | `aws_sagemaker_model_package_group` | Vertex AI Model Registry | Azure ML Registry |
+| **Analytics** | [`multicloud_search_index`](resources/search_index.md) | `aws_opensearch_domain` | `google_discovery_engine_search_engine` | `azurerm_search_service` |
+| **Analytics** | [`multicloud_vector_index`](resources/vector_index.md) | `aws_opensearchserverless_collection` | `google_vertex_ai_index` | `azurerm_search_service` |
+| **Compute** | [`multicloud_auto_scaling_group`](resources/auto_scaling_group.md) | `aws_autoscaling_group` | `google_compute_instance_group_manager` | `azurerm_linux_virtual_machine_scale_set` |
+| **Compute** | [`multicloud_batch_compute`](resources/batch_compute.md) | `aws_batch_compute_environment` | `google_batch_job` | `azurerm_batch_pool` |
+| **Compute** | [`multicloud_container_app`](resources/container_app.md) | `aws_apprunner_service` | `google_cloud_run_v2_service` | `azurerm_container_app` |
+| **Compute** | [`multicloud_cron_job`](resources/cron_job.md) | `aws_scheduler_schedule` | `google_cloud_scheduler_job` | `azurerm_container_app_job` |
+| **Compute** | [`multicloud_custom_machine_type`](resources/custom_machine_type.md) | `aws_launch_template` | `google_compute_instance` | `azurerm_linux_virtual_machine` |
+| **Compute** | [`multicloud_edge_function`](resources/edge_function.md) | `aws_cloudfront_function` | `google_cloudfunctions_function` | `azurerm_frontdoor_rules_engine` |
+| **Compute** | [`multicloud_gpu_cluster`](resources/gpu_cluster.md) | EC2 Capacity Block / Batch | Vertex AI / GKE GPU Pool | Azure ND-Series VMSS |
+| **Compute** | [`multicloud_serverless_function`](resources/serverless_function.md) | `aws_lambda_function` | `google_cloudfunctions2_function` | `azurerm_linux_function_app` |
+| **Compute** | [`multicloud_spot_pool`](resources/spot_pool.md) | `aws_ec2_fleet` (Spot) | Spot Managed Instance Group | Spot VM Scale Set |
+| **Compute** | [`multicloud_virtual_machine`](resources/virtual_machine.md) | `aws_instance` | `google_compute_instance` | `azurerm_linux_virtual_machine` |
+| **Compute** | [`multicloud_vm_image`](resources/vm_image.md) | `aws_ami` | `google_compute_image` | `azurerm_shared_image` |
+| **Compute** | [`multicloud_workflow`](resources/workflow.md) | `aws_sfn_state_machine` | `google_workflows_workflow` | `azurerm_logic_app_workflow` |
+| **Container** | [`multicloud_container_registry`](resources/container_registry.md) | `aws_ecr_repository` | `google_artifact_registry_repository` | `azurerm_container_registry` |
+| **Container** | [`multicloud_kubernetes_cluster`](resources/kubernetes_cluster.md) | `aws_eks_cluster` | `google_container_cluster` | `azurerm_kubernetes_cluster` |
+| **Container** | [`multicloud_kubernetes_node_pool`](resources/kubernetes_node_pool.md) | `aws_eks_node_group` | `google_container_node_pool` | `azurerm_kubernetes_cluster_node_pool` |
+| **Data Replication** | [`multicloud_data_sync`](resources/data_sync.md) | S3 Cross-Region Replication | Storage Transfer Service | Azure Storage Sync Service |
+| **Database** | [`multicloud_cache_cluster`](resources/cache_cluster.md) | `aws_elasticache_cluster` | `google_redis_instance` | `azurerm_redis_cache` |
+| **Database** | [`multicloud_db_instance`](resources/db_instance.md) | `aws_db_instance` | `google_sql_database_instance` | `azurerm_postgresql_server` |
+| **Database** | [`multicloud_db_read_replica`](resources/db_read_replica.md) | `aws_db_instance` (Replica) | `google_sql_database_instance` (Replica) | PostgreSQL/MySQL Flexible Server Replica |
+| **Database** | [`multicloud_graph_database`](resources/graph_database.md) | `aws_neptune_cluster` | Spanner Graph | Cosmos DB Gremlin API |
+| **Database** | [`multicloud_nosql_table`](resources/nosql_table.md) | `aws_dynamodb_table` | `google_firestore_database` | `azurerm_cosmosdb_account` |
+| **Database** | [`multicloud_timeseries_db`](resources/timeseries_db.md) | `aws_timestreamwrite_database` | Bigtable Time-Series | `azurerm_kusto_cluster` |
+| **Disaster Recovery** | [`multicloud_backup_plan`](resources/backup_plan.md) | `aws_backup_plan` | `google_backup_dr_backup_plan` | `azurerm_data_protection_backup_policy` |
+| **Disaster Recovery** | [`multicloud_backup_vault`](resources/backup_vault.md) | `aws_backup_vault` | `google_backup_dr_backup_vault` | `azurerm_data_protection_backup_vault` |
+| **Disaster Recovery** | [`multicloud_failover_policy`](resources/failover_policy.md) | Route53 Failover Routing | Cloud DNS Failover Policy | Azure Traffic Manager / Front Door |
+| **DNS** | [`multicloud_dns_health_check`](resources/dns_health_check.md) | `aws_route53_health_check` | `google_monitoring_uptime_check_config` | `azurerm_traffic_manager_endpoint` |
+| **DNS** | [`multicloud_dns_record`](resources/dns_record.md) | `aws_route53_record` | `google_dns_record_set` | `azurerm_dns_a_record` |
+| **DNS** | [`multicloud_dns_resolver`](resources/dns_resolver.md) | `aws_route53_resolver_endpoint` | `google_dns_policy` | `azurerm_private_dns_resolver` |
+| **DNS** | [`multicloud_dns_zone`](resources/dns_zone.md) | `aws_route53_zone` | `google_dns_managed_zone` | `azurerm_dns_zone` |
+| **DNS** | [`multicloud_dns_zone_link`](resources/dns_zone_link.md) | `aws_route53_zone_association` | `google_dns_managed_zone` | `azurerm_private_dns_zone_virtual_network_link` |
+| **DNS** | [`multicloud_dnssec`](resources/dnssec.md) | `aws_route53_key_signing_key` | `google_dns_managed_zone` | `azurerm_dns_zone` |
+| **FinOps** | [`multicloud_budget_alert`](resources/budget_alert.md) | `aws_budgets_budget` | `google_billing_budget` | `azurerm_consumption_budget_subscription` |
+| **IAM & Identity** | [`multicloud_iam_policy_binding`](resources/iam_policy_binding.md) | `aws_iam_role_policy_attachment` | `google_project_iam_member` | `azurerm_role_assignment` |
+| **IAM & Identity** | [`multicloud_iam_role`](resources/iam_role.md) | `aws_iam_role` | `google_service_account` | `azurerm_user_assigned_identity` |
+| **IAM & Identity** | [`multicloud_identity_federation`](resources/identity_federation.md) | AWS IAM OIDC Provider | GCP Workload Identity | Azure Entra ID Workload Identity |
+| **IAM & Identity** | [`multicloud_org_policy`](resources/org_policy.md) | `aws_organizations_policy` (SCP) | `google_org_policy_policy` | `azurerm_policy_assignment` |
+| **IAM & Identity** | [`multicloud_workload_identity_pool`](resources/workload_identity_pool.md) | AWS IAM OIDC Provider | GCP Workload Identity Pool | Azure Entra Federated Credential |
+| **Messaging** | [`multicloud_email_service`](resources/email_service.md) | `aws_sesv2_email_identity` | Email Relay / PubSub Bridge | `azurerm_email_communication_service` |
+| **Messaging** | [`multicloud_event_bridge`](resources/event_bridge.md) | `aws_cloudwatch_event_bus` | `google_eventarc_trigger` | `azurerm_eventgrid_system_topic` |
+| **Messaging** | [`multicloud_message_queue`](resources/message_queue.md) | `aws_sqs_queue` | `google_pubsub_subscription` | `azurerm_servicebus_queue` |
+| **Messaging** | [`multicloud_pubsub_topic`](resources/pubsub_topic.md) | `aws_sns_topic` | `google_pubsub_topic` | `azurerm_servicebus_topic` |
+| **Messaging** | [`multicloud_streaming_cluster`](resources/streaming_cluster.md) | `aws_msk_cluster` | `google_managed_kafka_cluster` | `azurerm_eventhub_namespace` |
+| **Networking** | [`multicloud_api_gateway`](resources/api_gateway.md) | `aws_apigatewayv2_api` | `google_api_gateway_gateway` | `azurerm_api_management` |
+| **Networking** | [`multicloud_cdn_distribution`](resources/cdn_distribution.md) | `aws_cloudfront_distribution` | `google_compute_backend_service` | `azurerm_cdn_endpoint` |
+| **Networking** | [`multicloud_direct_connect`](resources/direct_connect.md) | `aws_dx_connection` | `google_compute_interconnect_attachment` | `azurerm_express_route_circuit` |
+| **Networking** | [`multicloud_flow_log`](resources/flow_log.md) | `aws_flow_log` | VPC Flow Logs | `azurerm_network_watcher_flow_log` |
+| **Networking** | [`multicloud_global_anycast_ip`](resources/global_anycast_ip.md) | `aws_globalaccelerator_accelerator` | `google_compute_global_address` | `azurerm_traffic_manager_profile` |
+| **Networking** | [`multicloud_graphql_api`](resources/graphql_api.md) | `aws_appsync_graphql_api` | `google_apigee_environment` | `azurerm_api_management_api` |
+| **Networking** | [`multicloud_ingress_certificate_map`](resources/ingress_certificate_map.md) | ALB Listener Certificate | `google_certificate_manager_certificate_map` | App Gateway / Front Door TLS Binding |
+| **Networking** | [`multicloud_load_balancer`](resources/load_balancer.md) | `aws_lb` | `google_compute_forwarding_rule` | `azurerm_lb` |
+| **Networking** | [`multicloud_nat_gateway`](resources/nat_gateway.md) | `aws_nat_gateway` | `google_compute_router_nat` | `azurerm_nat_gateway` |
+| **Networking** | [`multicloud_network_firewall`](resources/network_firewall.md) | `aws_networkfirewall_firewall` | `google_network_security_firewall_endpoint` | `azurerm_firewall` |
+| **Networking** | [`multicloud_private_endpoint`](resources/private_endpoint.md) | `aws_vpc_endpoint` | `google_compute_global_forwarding_rule` | `azurerm_private_endpoint` |
+| **Networking** | [`multicloud_private_service`](resources/private_service.md) | `aws_vpc_endpoint_service` | `google_compute_service_attachment` | `azurerm_private_link_service` |
+| **Networking** | [`multicloud_route_table`](resources/route_table.md) | `aws_route_table` | `google_compute_route` | `azurerm_route_table` |
+| **Networking** | [`multicloud_service_mesh`](resources/service_mesh.md) | `aws_appmesh_mesh` | `google_network_services_mesh` | `azurerm_kubernetes_fleet_manager` |
+| **Networking** | [`multicloud_static_ip`](resources/static_ip.md) | `aws_eip` | `google_compute_address` | `azurerm_public_ip` |
+| **Networking** | [`multicloud_subnet`](resources/subnet.md) | `aws_subnet` | `google_compute_subnetwork` | `azurerm_subnet` |
+| **Networking** | [`multicloud_transit_gateway`](resources/transit_gateway.md) | `aws_ec2_transit_gateway` | `google_network_connectivity_hub` | `azurerm_virtual_wan` |
+| **Networking** | [`multicloud_virtual_network`](resources/virtual_network.md) | `aws_vpc` | `google_compute_network` | `azurerm_virtual_network` |
+| **Networking** | [`multicloud_vpc_peering`](resources/vpc_peering.md) | `aws_vpc_peering_connection` | `google_compute_network_peering` | `azurerm_virtual_network_peering` |
+| **Networking** | [`multicloud_vpn_gateway`](resources/vpn_gateway.md) | `aws_vpn_gateway` | `google_compute_vpn_gateway` | `azurerm_virtual_network_gateway` |
+| **Observability** | [`multicloud_distributed_tracing`](resources/distributed_tracing.md) | `aws_xray_sampling_rule` | `google_cloud_trace_config` | `azurerm_application_insights` |
+| **Observability** | [`multicloud_log_workspace`](resources/log_workspace.md) | `aws_cloudwatch_log_group` | `google_logging_project_sink` | `azurerm_log_analytics_workspace` |
+| **Observability** | [`multicloud_metric_alert`](resources/metric_alert.md) | `aws_cloudwatch_metric_alarm` | `google_monitoring_alert_policy` | `azurerm_monitor_metric_alert` |
+| **Observability** | [`multicloud_monitoring_dashboard`](resources/monitoring_dashboard.md) | `aws_cloudwatch_dashboard` | `google_monitoring_dashboard` | `azurerm_portal_dashboard` |
+| **Observability** | [`multicloud_notification_channel`](resources/notification_channel.md) | `aws_sns_topic_subscription` | `google_monitoring_notification_channel` | `azurerm_monitor_action_group` |
+| **Observability** | [`multicloud_synthetic_canary`](resources/synthetic_canary.md) | `aws_synthetics_canary` | `google_monitoring_uptime_check_config` | `azurerm_application_insights_standard_web_test` |
+| **Security** | [`multicloud_app_config`](resources/app_config.md) | `aws_ssm_parameter` | `google_runtimeconfig_config` | `azurerm_app_configuration` |
+| **Security** | [`multicloud_audit_trail`](resources/audit_trail.md) | `aws_cloudtrail` | `google_logging_project_sink` | `azurerm_monitor_diagnostic_setting` |
+| **Security** | [`multicloud_bastion_host`](resources/bastion_host.md) | `aws_ec2_instance_connect_endpoint` | `google_iap_tunnel` | `azurerm_bastion_host` |
+| **Security** | [`multicloud_ddos_protection`](resources/ddos_protection.md) | `aws_shield_protection` | `google_compute_security_policy` | `azurerm_network_ddos_protection_plan` |
+| **Security** | [`multicloud_kms_key`](resources/kms_key.md) | `aws_kms_key` | `google_kms_crypto_key` | `azurerm_key_vault_key` |
+| **Security** | [`multicloud_kms_policy`](resources/kms_policy.md) | `aws_kms_key_policy` | `google_kms_crypto_key_iam_binding` | `azurerm_key_vault_access_policy` |
+| **Security** | [`multicloud_private_ca`](resources/private_ca.md) | `aws_acmpca_certificate_authority` | `google_privateca_certificate_authority` | Key Vault Managed HSM CA |
+| **Security** | [`multicloud_secret`](resources/secret.md) | `aws_secretsmanager_secret` | `google_secret_manager_secret` | `azurerm_key_vault_secret` |
+| **Security** | [`multicloud_secret_rotator`](resources/secret_rotator.md) | `aws_secretsmanager_secret_rotation` | `google_secret_manager_secret` | `azurerm_key_vault_secret` |
+| **Security** | [`multicloud_security_center`](resources/security_center.md) | `aws_securityhub_account` | `google_scc_source` | `azurerm_security_center_subscription_pricing` |
+| **Security** | [`multicloud_security_group`](resources/security_group.md) | `aws_security_group` | `google_compute_firewall` | `azurerm_network_security_group` |
+| **Security** | [`multicloud_tls_certificate`](resources/tls_certificate.md) | `aws_acm_certificate` | `google_certificate_manager_certificate` | `azurerm_key_vault_certificate` |
+| **Security** | [`multicloud_waf_policy`](resources/waf_policy.md) | `aws_wafv2_web_acl` | `google_compute_security_policy` | `azurerm_web_application_firewall_policy` |
+| **Storage** | [`multicloud_block_volume`](resources/block_volume.md) | `aws_ebs_volume` | `google_compute_disk` | `azurerm_managed_disk` |
+| **Storage** | [`multicloud_shared_filesystem`](resources/shared_filesystem.md) | `aws_efs_file_system` | `google_filestore_instance` | `azurerm_storage_share` |
+| **Storage** | [`multicloud_storage_bucket`](resources/storage_bucket.md) | `aws_s3_bucket` | `google_storage_bucket` | `azurerm_storage_container` |
+| **Storage** | [`multicloud_storage_inventory_report`](resources/storage_inventory_report.md) | `aws_s3_bucket_inventory` | `google_storage_inventory_report_config` | `azurerm_storage_blob_inventory_policy` |
+| **Storage** | [`multicloud_storage_lifecycle_policy`](resources/storage_lifecycle_policy.md) | `aws_s3_bucket_lifecycle_configuration` | GCS `lifecycle_rule` | `azurerm_storage_management_policy` |
+| **Storage** | [`multicloud_storage_transfer_job`](resources/storage_transfer_job.md) | `aws_datasync_task` | `google_storage_transfer_job` | `azurerm_storage_sync` |
+
+### Unified Data Sources Index (10)
+
+| Data Source | Purpose |
+| :--- | :--- |
+| [`multicloud_resource`](data-sources/resource.md) | Queries live or mock state and status for any existing cloud resource. |
+| [`multicloud_cost_estimate`](data-sources/cost_estimate.md) | Calculates monthly USD cost estimates and Arm64 optimization savings. |
+| [`multicloud_region_map`](data-sources/region_map.md) | Translates logical regions (`us-east`, `eu-west`) into canonical AWS/GCP/Azure regions & AZs. |
+| [`multicloud_instance_types`](data-sources/instance_types.md) | Resolves vCPU/RAM/architecture (`x86_64`, `arm64`, `gpu`) into native SKUs. |
+| [`multicloud_compliance_audit`](data-sources/compliance_audit.md) | Runs CIS Benchmarks, built-in policies, and optional OPA Rego evaluation in HCL. |
+| [`multicloud_kms_compliance`](data-sources/kms_compliance.md) | Verifies Customer-Managed KMS Key (CMK) usage and 90-day key rotation. |
+| [`multicloud_secret_value`](data-sources/secret_value.md) | Reads secret versions across AWS/GCP/Azure (`Sensitive: true`). |
+| [`multicloud_ip_ranges`](data-sources/ip_ranges.md) | Returns published IPv4/IPv6 CIDR blocks for cloud compute/storage/API allowlisting. |
+| [`multicloud_availability_zones`](data-sources/availability_zones.md) | Lists availability zones for a target cloud provider and region. |
+| [`multicloud_carbon_estimate`](data-sources/carbon_estimate.md) | Estimates monthly regional carbon footprint (`kg CO2eq`) and suggests greener regions. |
 
 ---
 
