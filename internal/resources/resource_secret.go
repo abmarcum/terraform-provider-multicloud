@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,14 +21,14 @@ type SecretResource struct {
 }
 
 type SecretModel struct {
-	ID           types.String `tfsdk:"id"`
-	SecretName   types.String `tfsdk:"secret_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
+	ID                types.String `tfsdk:"id"`
+	SecretName        types.String `tfsdk:"secret_name"`
+	ProviderType      types.String `tfsdk:"provider_type"`
 	SecretValue       types.String `tfsdk:"secret_value"`
 	KMSKeyID          types.String `tfsdk:"kms_key_id"`
 	AutomaticRotation types.Bool   `tfsdk:"automatic_rotation"`
-	ExtraConfig       types.Map    `tfsdk:"extra_config"` 
-	Region            types.String `tfsdk:"region"` 
+	ExtraConfig       types.Map    `tfsdk:"extra_config"`
+	Region            types.String `tfsdk:"region"`
 }
 
 func NewSecretResource() resource.Resource {

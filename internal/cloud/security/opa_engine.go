@@ -60,12 +60,17 @@ var (
 	policyFileCache sync.Map // map[string]cachedPolicyFile
 )
 
+const maxOPAPolicyFileBytes = 1 << 20 // 1 MiB
+
 func loadCachedPolicyFile(rawPath string) (string, error) {
 	cleanPath := filepath.Clean(rawPath)
 	/* #nosec G304 G703 */
 	info, err := os.Stat(cleanPath)
 	if err != nil {
 		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxOPAPolicyFileBytes {
+		return "", fmt.Errorf("OPA policy file must be a regular file <= %d bytes", maxOPAPolicyFileBytes)
 	}
 	if cached, ok := policyFileCache.Load(cleanPath); ok {
 		entry := cached.(cachedPolicyFile)

@@ -2,7 +2,6 @@ package pricing
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/httpclient"
 )
 
 // AzureRetailPriceResponse models Azure Retail Prices API JSON payload
@@ -53,19 +54,9 @@ type GCPCatalogResponse struct {
 	} `json:"skus"`
 }
 
-var liveHTTPClient = func() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxIdleConns = 32
-	transport.MaxIdleConnsPerHost = 16
-	transport.IdleConnTimeout = 90 * time.Second
-	transport.TLSClientConfig = &tls.Config{
-		MinVersion: tls.VersionTLS12,
-	}
-	return &http.Client{
-		Timeout:   2 * time.Second,
-		Transport: transport,
-	}
-}()
+var liveHTTPClient = httpclient.NewHardened(2 * time.Second)
+
+const maxPriceCacheEntries = 512
 
 type cachedPrice struct {
 	price     float64
@@ -119,12 +110,41 @@ func getCachedPrice(key string) (float64, bool) {
 }
 
 func setCachedPrice(key string, price float64) {
+	now := time.Now()
 	priceCacheMu.Lock()
+	if _, exists := priceCache[key]; !exists && len(priceCache) >= maxPriceCacheEntries {
+		for k, v := range priceCache {
+			if now.After(v.expiresAt) {
+				delete(priceCache, k)
+			}
+		}
+		if len(priceCache) >= maxPriceCacheEntries {
+			for k := range priceCache {
+				delete(priceCache, k)
+				if len(priceCache) < maxPriceCacheEntries {
+					break
+				}
+			}
+		}
+	}
 	priceCache[key] = cachedPrice{
 		price:     price,
-		expiresAt: time.Now().Add(15 * time.Minute),
+		expiresAt: now.Add(15 * time.Minute),
 	}
 	priceCacheMu.Unlock()
+}
+
+func isValidAzureSKUName(sku string) bool {
+	if len(sku) == 0 || len(sku) > 64 {
+		return false
+	}
+	for i := 0; i < len(sku); i++ {
+		c := sku[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ' ') {
+			return false
+		}
+	}
+	return true
 }
 
 // FetchLiveAzurePrice fetches live pricing from Azure Retail Prices API
@@ -134,6 +154,9 @@ func FetchLiveAzurePrice(skuName string) (float64, error) {
 
 // FetchLiveAzurePriceWithContext fetches live pricing from Azure Retail Prices API with context and TTL caching
 func FetchLiveAzurePriceWithContext(ctx context.Context, skuName string) (float64, error) {
+	if !isValidAzureSKUName(skuName) {
+		return 0, fmt.Errorf("invalid Azure SKU name: %q", skuName)
+	}
 	cacheKey := "azure:" + skuName
 	if cached, ok := getCachedPrice(cacheKey); ok {
 		return cached, nil
@@ -151,7 +174,7 @@ func FetchLiveAzurePriceWithContext(ctx context.Context, skuName string) (float6
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
+	defer httpclient.DrainAndClose(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("azure pricing API HTTP %d", resp.StatusCode)
@@ -172,15 +195,7 @@ func FetchLiveAzurePriceWithContext(ctx context.Context, skuName string) (float6
 }
 
 func isSafePricingOfferURL(rawURL string) bool {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || u.Host == "" {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	if host == "169.254.169.254" || host == "fd00:ec2::254" || host == "metadata.google.internal" || strings.HasPrefix(host, "169.254.") {
-		return false
-	}
-	return u.Scheme == "https" || (u.Scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "::1"))
+	return httpclient.IsSafeOutboundURL(rawURL)
 }
 
 // FetchLiveAWSPrice fetches pricing rate for AWS EC2 instance types, querying AWS Price List endpoint when configured
@@ -197,7 +212,7 @@ func FetchLiveAWSPrice(instanceType string) (float64, error) {
 			/* #nosec G107 G704 */
 			resp, err := liveHTTPClient.Do(req)
 			if err == nil {
-				defer resp.Body.Close()
+				defer httpclient.DrainAndClose(resp.Body)
 				if resp.StatusCode == http.StatusOK {
 					var awsData AWSPriceResponse
 					if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&awsData); err == nil {
@@ -236,19 +251,21 @@ func FetchLiveGCPPrice(machineType string) (float64, error) {
 	}
 
 	if apiKey := os.Getenv("GCP_BILLING_API_KEY"); apiKey != "" && os.Getenv("MULTICLOUD_MOCK_MODE") != "true" {
-		endpoint := fmt.Sprintf("https://cloudbilling.googleapis.com/v1/services/6F81-5844-456A/skus?key=%s&pageSize=20", url.QueryEscape(apiKey))
+		endpoint := "https://cloudbilling.googleapis.com/v1/services/6F81-5844-456A/skus?pageSize=20"
 		/* #nosec G107 G704 */
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, endpoint, nil)
 		if err == nil {
+			req.Header.Set("X-Goog-Api-Key", apiKey)
 			/* #nosec G107 G704 */
 			resp, err := liveHTTPClient.Do(req)
 			if err == nil {
-				defer resp.Body.Close()
+				defer httpclient.DrainAndClose(resp.Body)
 				if resp.StatusCode == http.StatusOK {
 					var catalog GCPCatalogResponse
 					if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&catalog); err == nil {
+						lowerMachine := strings.ToLower(machineType)
 						for _, sku := range catalog.SKUs {
-							if strings.Contains(strings.ToLower(sku.Description), strings.ToLower(machineType)) && len(sku.PricingInfo) > 0 {
+							if strings.Contains(strings.ToLower(sku.Description), lowerMachine) && len(sku.PricingInfo) > 0 {
 								rates := sku.PricingInfo[0].PricingExpression.TieredRates
 								if len(rates) > 0 {
 									units, _ := strconv.ParseFloat(rates[0].UnitPrice.Units, 64)
@@ -361,7 +378,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			}
 		}
 
-	case "db_instance":
+	case "db_instance", "db_read_replica":
 		switch p {
 		case "aws":
 			return 45.00 // db.t3.medium
@@ -381,7 +398,27 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 0.00 // AKS free tier control plane
 		}
 
-	case "storage_bucket", "storage_inventory_report", "storage_transfer_job", "data_sync":
+	case "kubernetes_node_pool", "spot_pool":
+		switch p {
+		case "aws":
+			return 60.80
+		case "gcp":
+			return 59.60
+		case "azure":
+			return 60.20
+		}
+
+	case "gpu_cluster":
+		switch p {
+		case "aws":
+			return 1850.00
+		case "gcp":
+			return 1780.00
+		case "azure":
+			return 1820.00
+		}
+
+	case "storage_bucket", "storage_inventory_report", "storage_transfer_job", "data_sync", "vm_image", "audit_trail", "flow_log":
 		switch p {
 		case "aws":
 			return 2.30 // S3 Standard 100GB baseline
@@ -391,7 +428,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 1.84 // Azure Blob Hot 100GB baseline
 		}
 
-	case "block_volume", "backup_vault":
+	case "block_volume", "backup_vault", "backup_plan":
 		switch p {
 		case "aws":
 			return 8.00 // EBS gp3 100GB baseline
@@ -411,7 +448,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 25.00 // Azure Files 100GB baseline
 		}
 
-	case "load_balancer", "nat_gateway", "vpn_gateway", "transit_gateway", "global_anycast_ip", "service_mesh":
+	case "load_balancer", "nat_gateway", "vpn_gateway", "transit_gateway", "global_anycast_ip", "service_mesh", "private_service":
 		switch p {
 		case "aws":
 			return 22.50
@@ -421,7 +458,27 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 21.90
 		}
 
-	case "cache_cluster", "search_index", "streaming_cluster", "vector_index":
+	case "network_firewall", "direct_connect", "private_ca":
+		switch p {
+		case "aws":
+			return 290.00
+		case "gcp":
+			return 275.00
+		case "azure":
+			return 285.00
+		}
+
+	case "ddos_protection":
+		switch p {
+		case "aws":
+			return 3000.00 // AWS Shield Advanced
+		case "gcp":
+			return 2900.00 // Cloud Armor Managed Protection Plus
+		case "azure":
+			return 2944.00 // Azure DDoS Network Protection
+		}
+
+	case "cache_cluster", "search_index", "streaming_cluster", "vector_index", "graph_database", "timeseries_db", "data_catalog", "model_registry":
 		switch p {
 		case "aws":
 			return 35.00
@@ -441,7 +498,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 175.00
 		}
 
-	case "workflow", "distributed_tracing":
+	case "workflow", "distributed_tracing", "synthetic_canary", "ai_guardrail", "email_service", "cron_job":
 		switch p {
 		case "aws":
 			return 12.50
@@ -451,7 +508,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 12.00
 		}
 
-	case "virtual_network", "subnet", "security_group", "route_table", "iam_role", "kms_policy", "workload_identity_pool", "identity_federation", "tls_certificate", "budget_alert":
+	case "virtual_network", "subnet", "security_group", "route_table", "iam_role", "iam_policy_binding", "kms_policy", "org_policy", "workload_identity_pool", "identity_federation", "tls_certificate", "ingress_certificate_map", "budget_alert", "storage_lifecycle_policy", "notification_channel":
 		return 0.00
 	}
 

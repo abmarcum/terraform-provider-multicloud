@@ -25,12 +25,17 @@ import (
 
 type AWSAdapter struct{}
 
+type cachedAWSClient struct {
+	cfg      aws.Config
+	s3Client *s3.Client
+}
+
 var (
-	awsConfigCache sync.Map
+	awsConfigCache sync.Map // map[string]cachedAWSClient
 	awsSigner      = v4.NewSigner()
 )
 
-func loadAWSConfig(ctx context.Context, region string, attrs map[string]interface{}) (aws.Config, error) {
+func loadAWSClient(ctx context.Context, region string, attrs map[string]interface{}) (cachedAWSClient, error) {
 	var ak, sk, profile string
 	if attrs != nil {
 		ak, _ = attrs["aws_access_key"].(string)
@@ -41,50 +46,48 @@ func loadAWSConfig(ctx context.Context, region string, attrs map[string]interfac
 	cacheKey := region
 	if ak != "" && sk != "" {
 		skSum := sha256.Sum256([]byte(sk))
-		cacheKey = region + ":ak:" + ak + ":" + hex.EncodeToString(skSum[:8])
+		cacheKey = region + ":ak:" + ak + ":" + hex.EncodeToString(skSum[:])
 	} else if profile != "" {
 		cacheKey = region + ":prof:" + profile
 	}
 
 	if cached, ok := awsConfigCache.Load(cacheKey); ok {
-		return cached.(aws.Config), nil
+		return cached.(cachedAWSClient), nil
 	}
 
-	var (
-		cfg aws.Config
-		err error
-	)
+	opts := []func(*config.LoadOptions) error{
+		config.WithRegion(region),
+		config.WithHTTPClient(common.HTTPClient),
+	}
 	if ak != "" && sk != "" {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion(region),
-			config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(ak, sk, "")),
-		)
+		opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(ak, sk, "")))
 	} else if profile != "" {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion(region),
-			config.WithSharedConfigProfile(profile),
-		)
-	} else {
-		cfg, err = config.LoadDefaultConfig(ctx, config.WithRegion(region))
+		opts = append(opts, config.WithSharedConfigProfile(profile))
 	}
 
-	if err == nil {
-		awsConfigCache.Store(cacheKey, cfg)
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return cachedAWSClient{}, err
 	}
-	return cfg, err
+	entry := cachedAWSClient{
+		cfg:      cfg,
+		s3Client: s3.NewFromConfig(cfg),
+	}
+	awsConfigCache.Store(cacheKey, entry)
+	return entry, nil
 }
 
 func awsServiceNameForResource(resType string) string {
 	switch resType {
-	case "storage_bucket", "storage_inventory_report":
+	case "storage_bucket", "storage_inventory_report", "storage_lifecycle_policy":
 		return "s3"
-	case "db_instance":
+	case "db_instance", "db_read_replica":
 		return "rds"
 	case "secret", "secret_rotator":
 		return "secretsmanager"
 	case "serverless_function", "edge_function":
 		return "lambda"
-	case "kubernetes_cluster":
+	case "kubernetes_cluster", "kubernetes_node_pool":
 		return "eks"
 	case "container_registry":
 		return "ecr"
@@ -94,15 +97,15 @@ func awsServiceNameForResource(resType string) string {
 		return "dynamodb"
 	case "kms_key", "kms_policy":
 		return "kms"
-	case "iam_role", "identity_federation", "workload_identity_pool":
+	case "iam_role", "iam_policy_binding", "identity_federation", "workload_identity_pool":
 		return "iam"
 	case "dns_zone", "dns_record", "dns_health_check", "dns_zone_link", "dns_resolver", "dnssec", "failover_policy":
 		return "route53"
-	case "pubsub_topic":
+	case "pubsub_topic", "notification_channel":
 		return "sns"
 	case "message_queue":
 		return "sqs"
-	case "event_bridge":
+	case "event_bridge", "cron_job":
 		return "events"
 	case "cdn_distribution":
 		return "cloudfront"
@@ -116,7 +119,7 @@ func awsServiceNameForResource(resType string) string {
 		return "redshift"
 	case "search_index":
 		return "es"
-	case "auto_scaling_group":
+	case "auto_scaling_group", "spot_pool":
 		return "autoscaling"
 	case "monitoring_dashboard", "metric_alert":
 		return "monitoring"
@@ -128,27 +131,31 @@ func awsServiceNameForResource(resType string) string {
 		return "wafv2"
 	case "app_config":
 		return "appconfig"
-	case "ai_endpoint", "feature_store":
+	case "ai_endpoint", "feature_store", "model_registry":
 		return "sagemaker"
+	case "ai_guardrail":
+		return "bedrock"
 	case "streaming_cluster":
 		return "kafka"
 	case "security_center":
 		return "securityhub"
-	case "data_pipeline":
+	case "data_pipeline", "data_catalog":
 		return "glue"
 	case "global_anycast_ip":
 		return "globalaccelerator"
-	case "load_balancer":
+	case "load_balancer", "ingress_certificate_map":
 		return "elasticloadbalancing"
 	case "shared_filesystem":
 		return "elasticfilesystem"
 	case "tls_certificate":
 		return "acm"
+	case "private_ca":
+		return "acm-pca"
 	case "workflow":
 		return "states"
-	case "batch_compute":
+	case "batch_compute", "gpu_cluster":
 		return "batch"
-	case "backup_vault":
+	case "backup_vault", "backup_plan":
 		return "backup"
 	case "distributed_tracing":
 		return "xray"
@@ -158,6 +165,24 @@ func awsServiceNameForResource(resType string) string {
 		return "aoss"
 	case "service_mesh":
 		return "appmesh"
+	case "audit_trail":
+		return "cloudtrail"
+	case "ddos_protection":
+		return "shield"
+	case "org_policy":
+		return "organizations"
+	case "direct_connect":
+		return "directconnect"
+	case "network_firewall":
+		return "network-firewall"
+	case "graph_database":
+		return "neptune"
+	case "timeseries_db":
+		return "timestream"
+	case "email_service":
+		return "ses"
+	case "synthetic_canary":
+		return "synthetics"
 	default:
 		return "ec2"
 	}
@@ -353,6 +378,76 @@ func getAWSServiceEndpoint(region string, resType string, name string) (string, 
 		endpoint = fmt.Sprintf("https://appmesh.%s.amazonaws.com/v20190125/meshes", escRegion)
 		method = "PUT"
 		payload, _ = json.Marshal(map[string]string{"meshName": name})
+	case "iam_policy_binding":
+		endpoint = fmt.Sprintf("https://iam.amazonaws.com/?Action=AttachRolePolicy&RoleName=%s&Version=2010-05-08", escQueryName)
+	case "audit_trail":
+		endpoint = fmt.Sprintf("https://cloudtrail.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]string{"Name": name})
+	case "ddos_protection":
+		endpoint = "https://shield.us-east-1.amazonaws.com"
+		payload, _ = json.Marshal(map[string]string{"Name": name})
+	case "private_ca":
+		endpoint = fmt.Sprintf("https://acm-pca.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]string{"CertificateAuthorityType": "SUBORDINATE", "IdempotencyToken": name})
+	case "org_policy":
+		endpoint = "https://organizations.us-east-1.amazonaws.com"
+		payload, _ = json.Marshal(map[string]string{"Name": name, "Type": "SERVICE_CONTROL_POLICY"})
+	case "kubernetes_node_pool":
+		endpoint = fmt.Sprintf("https://eks.%s.amazonaws.com/clusters/default/node-groups", escRegion)
+		payload, _ = json.Marshal(map[string]string{"nodegroupName": name})
+	case "gpu_cluster":
+		endpoint = fmt.Sprintf("https://batch.%s.amazonaws.com/v1/createcomputeenvironment", escRegion)
+		payload, _ = json.Marshal(map[string]string{"computeEnvironmentName": name, "type": "MANAGED"})
+	case "vm_image":
+		endpoint = fmt.Sprintf("https://ec2.%s.amazonaws.com/?Action=RegisterImage&Name=%s&Version=2016-11-15", escRegion, escQueryName)
+	case "cron_job":
+		endpoint = fmt.Sprintf("https://scheduler.%s.amazonaws.com/schedules/%s", escRegion, escName)
+		payload, _ = json.Marshal(map[string]string{"Name": name})
+	case "spot_pool":
+		endpoint = fmt.Sprintf("https://ec2.%s.amazonaws.com/?Action=CreateFleet&ClientToken=%s&Version=2016-11-15", escRegion, escQueryName)
+	case "direct_connect":
+		endpoint = fmt.Sprintf("https://directconnect.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]string{"connectionName": name})
+	case "flow_log":
+		endpoint = fmt.Sprintf("https://ec2.%s.amazonaws.com/?Action=CreateFlowLogs&ClientToken=%s&Version=2016-11-15", escRegion, escQueryName)
+	case "network_firewall":
+		endpoint = fmt.Sprintf("https://network-firewall.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]string{"FirewallName": name})
+	case "private_service":
+		endpoint = fmt.Sprintf("https://ec2.%s.amazonaws.com/?Action=CreateVpcEndpointServiceConfiguration&ClientToken=%s&Version=2016-11-15", escRegion, escQueryName)
+	case "ingress_certificate_map":
+		endpoint = fmt.Sprintf("https://elasticloadbalancing.%s.amazonaws.com/?Action=AddListenerCertificates&Version=2015-12-01", escRegion)
+	case "db_read_replica":
+		endpoint = fmt.Sprintf("https://rds.%s.amazonaws.com/?Action=CreateDBInstanceReadReplica&DBInstanceIdentifier=%s&Version=2014-10-31", escRegion, escQueryName)
+	case "graph_database":
+		endpoint = fmt.Sprintf("https://rds.%s.amazonaws.com/?Action=CreateDBCluster&DBClusterIdentifier=%s&Engine=neptune&Version=2014-10-31", escRegion, escQueryName)
+	case "timeseries_db":
+		endpoint = fmt.Sprintf("https://ingest.timestream.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]string{"DatabaseName": name})
+	case "storage_lifecycle_policy":
+		endpoint = fmt.Sprintf("https://%s.s3.%s.amazonaws.com/?lifecycle", escName, escRegion)
+		method = "PUT"
+	case "backup_plan":
+		endpoint = fmt.Sprintf("https://backup.%s.amazonaws.com/backup/plans", escRegion)
+		method = "PUT"
+		payload, _ = json.Marshal(map[string]interface{}{"BackupPlan": map[string]string{"BackupPlanName": name}})
+	case "data_catalog":
+		endpoint = fmt.Sprintf("https://glue.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"DatabaseInput": map[string]string{"Name": name}})
+	case "email_service":
+		endpoint = fmt.Sprintf("https://email.%s.amazonaws.com/v2/email/identities", escRegion)
+		payload, _ = json.Marshal(map[string]string{"EmailIdentity": name})
+	case "notification_channel":
+		endpoint = fmt.Sprintf("https://sns.%s.amazonaws.com/?Action=Subscribe&TopicArn=arn:aws:sns:%s:%s:%s&Version=2010-03-31", escRegion, escRegion, accID, escQueryName)
+	case "synthetic_canary":
+		endpoint = fmt.Sprintf("https://synthetics.%s.amazonaws.com/canary", escRegion)
+		payload, _ = json.Marshal(map[string]string{"Name": name})
+	case "ai_guardrail":
+		endpoint = fmt.Sprintf("https://bedrock.%s.amazonaws.com/guardrails", escRegion)
+		payload, _ = json.Marshal(map[string]string{"name": name})
+	case "model_registry":
+		endpoint = fmt.Sprintf("https://api.sagemaker.%s.amazonaws.com", escRegion)
+		payload, _ = json.Marshal(map[string]string{"ModelPackageGroupName": name})
 	default:
 		endpoint = fmt.Sprintf("https://ec2.%s.amazonaws.com/?Action=DescribeInstances&Version=2016-11-15", escRegion)
 	}
@@ -468,10 +563,13 @@ func (a *AWSAdapter) CreateResource(ctx context.Context, req common.ResourceRequ
 		}, nil
 	}
 
-	cfg, err := loadAWSConfig(ctx, region, req.Attributes)
-	if err == nil && req.ResourceType == "storage_bucket" {
-		s3Client := s3.NewFromConfig(cfg)
-		_, err := s3Client.CreateBucket(ctx, &s3.CreateBucketInput{
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return common.ResourceResponse{}, fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
+	if req.ResourceType == "storage_bucket" {
+		_, err := clientEntry.s3Client.CreateBucket(ctx, &s3.CreateBucketInput{
 			Bucket: aws.String(req.ResourceName),
 		})
 		if err == nil {
@@ -503,7 +601,7 @@ func (a *AWSAdapter) CreateResource(ctx context.Context, req common.ResourceRequ
 		if err != nil {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		if resp.StatusCode >= 400 {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live API error (status %d) for %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -528,10 +626,13 @@ func (a *AWSAdapter) ReadResource(ctx context.Context, req common.ResourceReques
 		}, nil
 	}
 
-	cfg, err := loadAWSConfig(ctx, region, req.Attributes)
-	if err == nil && req.ResourceType == "storage_bucket" {
-		s3Client := s3.NewFromConfig(cfg)
-		_, err := s3Client.HeadBucket(ctx, &s3.HeadBucketInput{
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return common.ResourceResponse{}, fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
+	if req.ResourceType == "storage_bucket" {
+		_, err := clientEntry.s3Client.HeadBucket(ctx, &s3.HeadBucketInput{
 			Bucket: aws.String(req.ResourceName),
 		})
 		if err != nil {
@@ -561,7 +662,7 @@ func (a *AWSAdapter) ReadResource(ctx context.Context, req common.ResourceReques
 		if err != nil {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live Read API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		if resp.StatusCode == http.StatusNotFound {
 			return common.ResourceResponse{}, fmt.Errorf("%w: AWS resource %s not found", common.ErrNotFound, req.ResourceName)
 		}
@@ -589,7 +690,11 @@ func (a *AWSAdapter) UpdateResource(ctx context.Context, req common.ResourceRequ
 		}, nil
 	}
 
-	cfg, _ := loadAWSConfig(ctx, region, req.Attributes)
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return common.ResourceResponse{}, fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
 	apiEndpoint, method, payload := getAWSServiceEndpoint(region, req.ResourceType, req.ResourceName)
 	if apiEndpoint != "" {
 		httpReq, err := http.NewRequestWithContext(ctx, method, apiEndpoint, bytes.NewBuffer(payload))
@@ -608,7 +713,7 @@ func (a *AWSAdapter) UpdateResource(ctx context.Context, req common.ResourceRequ
 		if err != nil {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live Update API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		if resp.StatusCode >= 400 {
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			return common.ResourceResponse{}, fmt.Errorf("AWS live API error (status %d) updating %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -627,10 +732,13 @@ func (a *AWSAdapter) DeleteResource(ctx context.Context, req common.ResourceRequ
 		return nil
 	}
 
-	cfg, err := loadAWSConfig(ctx, region, req.Attributes)
-	if err == nil && req.ResourceType == "storage_bucket" {
-		s3Client := s3.NewFromConfig(cfg)
-		_, err := s3Client.DeleteBucket(ctx, &s3.DeleteBucketInput{
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
+	if req.ResourceType == "storage_bucket" {
+		_, err := clientEntry.s3Client.DeleteBucket(ctx, &s3.DeleteBucketInput{
 			Bucket: aws.String(req.ResourceName),
 		})
 		if err != nil && !strings.Contains(strings.ToLower(err.Error()), "nosuchbucket") && !strings.Contains(err.Error(), "404") {
@@ -657,7 +765,7 @@ func (a *AWSAdapter) DeleteResource(ctx context.Context, req common.ResourceRequ
 		if err != nil {
 			return fmt.Errorf("AWS live Delete API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			return fmt.Errorf("AWS live API error (status %d) deleting %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))

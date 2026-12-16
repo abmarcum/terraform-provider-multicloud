@@ -33,6 +33,14 @@ var resourceMappings = []ResourceMapping{
 	{LegacyType: "azurerm_network_security_group", UnifiedType: "multicloud_security_group", ProviderType: "azure"},
 }
 
+var resourceMappingIndex = func() map[string]ResourceMapping {
+	idx := make(map[string]ResourceMapping, len(resourceMappings))
+	for _, m := range resourceMappings {
+		idx[m.LegacyType] = m
+	}
+	return idx
+}()
+
 var resourceRegex = regexp.MustCompile(`resource\s+"([a-zA-Z0-9_]+)"\s+"([a-zA-Z0-9_]+)"\s*\{([^}]*)\}`)
 var attrRegex = regexp.MustCompile(`([a-zA-Z0-9_]+)\s*=\s*(.+)`)
 
@@ -80,40 +88,38 @@ func main() {
 			resName := match[2]
 			blockBody := match[3]
 
-			for _, mapping := range resourceMappings {
-				if mapping.LegacyType == legacyType {
-					convertedCount++
-					fmt.Printf("[tf-migrate] Migrating %s.%s -> %s.%s (provider_type = \"%s\")\n", legacyType, resName, mapping.UnifiedType, resName, mapping.ProviderType)
+			if mapping, ok := resourceMappingIndex[legacyType]; ok {
+				convertedCount++
+				fmt.Printf("[tf-migrate] Migrating %s.%s -> %s.%s (provider_type = \"%s\")\n", legacyType, resName, mapping.UnifiedType, resName, mapping.ProviderType)
 
-					convertedHCL.WriteString(fmt.Sprintf("resource \"%s\" \"%s\" {\n", mapping.UnifiedType, resName))
-					convertedHCL.WriteString(fmt.Sprintf("  provider_type = \"%s\"\n", mapping.ProviderType))
+				convertedHCL.WriteString(fmt.Sprintf("resource \"%s\" \"%s\" {\n", mapping.UnifiedType, resName))
+				convertedHCL.WriteString(fmt.Sprintf("  provider_type = \"%s\"\n", mapping.ProviderType))
 
-					// Extract extra non-standard attributes for extra_config map
-					var extraConfig []string
-					attrMatches := attrRegex.FindAllStringSubmatch(blockBody, -1)
-					for _, am := range attrMatches {
-						key := strings.TrimSpace(am[1])
-						val := strings.TrimSpace(am[2])
-						if isStandardAttr(key) {
-							convertedHCL.WriteString(fmt.Sprintf("  %s = %s\n", key, val))
-						} else {
-							extraKey := fmt.Sprintf("%s_%s", mapping.ProviderType, key)
-							extraConfig = append(extraConfig, fmt.Sprintf("    \"%s\" = %s", extraKey, val))
-						}
+				// Extract extra non-standard attributes for extra_config map
+				var extraConfig []string
+				attrMatches := attrRegex.FindAllStringSubmatch(blockBody, -1)
+				for _, am := range attrMatches {
+					key := strings.TrimSpace(am[1])
+					val := strings.TrimSpace(am[2])
+					if isStandardAttr(key) {
+						convertedHCL.WriteString(fmt.Sprintf("  %s = %s\n", key, val))
+					} else {
+						extraKey := fmt.Sprintf("%s_%s", mapping.ProviderType, key)
+						extraConfig = append(extraConfig, fmt.Sprintf("    \"%s\" = %s", extraKey, val))
 					}
-
-					if len(extraConfig) > 0 {
-						convertedHCL.WriteString("  extra_config = {\n")
-						for _, ec := range extraConfig {
-							convertedHCL.WriteString(ec + "\n")
-						}
-						convertedHCL.WriteString("  }\n")
-					}
-
-					convertedHCL.WriteString("}\n\n")
-
-					stateCommands = append(stateCommands, fmt.Sprintf("terraform state mv '%s.%s' '%s.%s'", legacyType, resName, mapping.UnifiedType, resName))
 				}
+
+				if len(extraConfig) > 0 {
+					convertedHCL.WriteString("  extra_config = {\n")
+					for _, ec := range extraConfig {
+						convertedHCL.WriteString(ec + "\n")
+					}
+					convertedHCL.WriteString("  }\n")
+				}
+
+				convertedHCL.WriteString("}\n\n")
+
+				stateCommands = append(stateCommands, fmt.Sprintf("terraform state mv '%s.%s' '%s.%s'", legacyType, resName, mapping.UnifiedType, resName))
 			}
 		}
 	}

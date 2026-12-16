@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,15 +21,15 @@ type DataWarehouseResource struct {
 }
 
 type DataWarehouseModel struct {
-	ID            types.String `tfsdk:"id"`
-	WarehouseName types.String `tfsdk:"warehouse_name"`
-	ProviderType  types.String `tfsdk:"provider_type"`
-	NodeType      types.String `tfsdk:"node_type"`
+	ID             types.String `tfsdk:"id"`
+	WarehouseName  types.String `tfsdk:"warehouse_name"`
+	ProviderType   types.String `tfsdk:"provider_type"`
+	NodeType       types.String `tfsdk:"node_type"`
 	NumberOfNodes  types.Int64  `tfsdk:"number_of_nodes"`
 	MasterUsername types.String `tfsdk:"master_username"`
 	MasterPassword types.String `tfsdk:"master_password"`
-	ExtraConfig    types.Map    `tfsdk:"extra_config"` 
-	Region         types.String `tfsdk:"region"` 
+	ExtraConfig    types.Map    `tfsdk:"extra_config"`
+	Region         types.String `tfsdk:"region"`
 }
 
 func NewDataWarehouseResource() resource.Resource {

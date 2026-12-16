@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -91,7 +91,11 @@ func (r *GraphQLAPIResource) Create(ctx context.Context, req resource.CreateRequ
 	} else {
 		plan.Region = types.StringNull()
 	}
-	res, err := adapters.CreateCloudResource(ctx, providerType, "graphql_api", plan.APIName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, nil))
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.SchemaDefinition.IsNull() && !plan.SchemaDefinition.IsUnknown() && plan.SchemaDefinition.ValueString() != "" {
+		extraAttrs["schema_definition"] = plan.SchemaDefinition.ValueString()
+	}
+	res, err := adapters.CreateCloudResource(ctx, providerType, "graphql_api", plan.APIName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
 		resp.Diagnostics.AddError("Cloud Provision Error", err.Error())
 		return
@@ -156,7 +160,11 @@ func (r *GraphQLAPIResource) Update(ctx context.Context, req resource.UpdateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "graphql_api", plan.APIName.ValueString(), plan.ExtraConfig, nil, resp) {
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.SchemaDefinition.IsNull() && !plan.SchemaDefinition.IsUnknown() && plan.SchemaDefinition.ValueString() != "" {
+		extraAttrs["schema_definition"] = plan.SchemaDefinition.ValueString()
+	}
+	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "graphql_api", plan.APIName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

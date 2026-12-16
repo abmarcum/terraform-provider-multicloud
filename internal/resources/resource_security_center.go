@@ -21,13 +21,13 @@ type SecurityCenterResource struct {
 }
 
 type SecurityCenterModel struct {
-	ID               types.String `tfsdk:"id"`
-	CenterName       types.String `tfsdk:"center_name"`
-	ProviderType     types.String `tfsdk:"provider_type"`
-	Tier             types.String `tfsdk:"tier"`
+	ID                types.String `tfsdk:"id"`
+	CenterName        types.String `tfsdk:"center_name"`
+	ProviderType      types.String `tfsdk:"provider_type"`
+	Tier              types.String `tfsdk:"tier"`
 	EnableAutoPruning types.Bool   `tfsdk:"enable_auto_pruning"`
-	Region           types.String `tfsdk:"region"`
-	ExtraConfig      types.Map    `tfsdk:"extra_config"`
+	Region            types.String `tfsdk:"region"`
+	ExtraConfig       types.Map    `tfsdk:"extra_config"`
 }
 
 func NewSecurityCenterResource() resource.Resource {

@@ -1,14 +1,14 @@
 package common
 
 import (
-	"crypto/tls"
 	"errors"
+	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/httpclient"
 	"github.com/abmarcum/multi-cloud-provider/internal/cloud/resiliency"
 	"github.com/abmarcum/multi-cloud-provider/internal/cloud/sanitizer"
 )
@@ -36,19 +36,16 @@ type ResourceResponse struct {
 	Attributes map[string]interface{}
 }
 
-// NewHardenedHTTPClient creates an HTTP client with TLS 1.2+ and connection pooling tuned for concurrent Terraform operations.
+// NewHardenedHTTPClient creates an HTTP client with TLS 1.2+, SSRF-safe redirect handling,
+// and connection pooling tuned for concurrent Terraform operations.
 func NewHardenedHTTPClient(timeout time.Duration) *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxIdleConns = 100
-	transport.MaxIdleConnsPerHost = 32
-	transport.IdleConnTimeout = 90 * time.Second
-	transport.TLSClientConfig = &tls.Config{
-		MinVersion: tls.VersionTLS12,
-	}
-	return &http.Client{
-		Timeout:   timeout,
-		Transport: transport,
-	}
+	return httpclient.NewHardened(timeout)
+}
+
+// DrainAndClose drains a bounded remainder of an HTTP response body before closing it
+// so Go's http.Transport can reuse the underlying keep-alive TCP/TLS connection.
+func DrainAndClose(body io.ReadCloser) {
+	httpclient.DrainAndClose(body)
 }
 
 var HTTPClient = NewHardenedHTTPClient(10 * time.Second)
@@ -86,23 +83,9 @@ func IsSensitiveOrInternalKey(k string) bool {
 }
 
 // IsSafeOutboundURL validates that an endpoint URL uses https (or localhost http for testing)
-// and blocks cloud metadata link-local addresses to prevent SSRF.
+// and blocks cloud metadata, link-local, unspecified, and userinfo-smuggled addresses to prevent SSRF.
 func IsSafeOutboundURL(rawURL string) bool {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || u.Host == "" {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	if host == "169.254.169.254" || host == "fd00:ec2::254" || host == "metadata.google.internal" || strings.HasPrefix(host, "169.254.") {
-		return false
-	}
-	if u.Scheme == "https" {
-		return true
-	}
-	if u.Scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "::1") {
-		return true
-	}
-	return false
+	return httpclient.IsSafeOutboundURL(rawURL)
 }
 
 func SanitizeErrorBody(body []byte) string {

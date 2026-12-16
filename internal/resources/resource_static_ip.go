@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -26,7 +26,7 @@ type StaticIPModel struct {
 	ProviderType types.String `tfsdk:"provider_type"`
 	Region       types.String `tfsdk:"region"`
 	AllocatedIP  types.String `tfsdk:"allocated_ip"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
+	ExtraConfig  types.Map    `tfsdk:"extra_config"`
 }
 
 func NewStaticIPResource() resource.Resource {

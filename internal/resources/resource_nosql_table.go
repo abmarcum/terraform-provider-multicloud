@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,15 +21,15 @@ type NoSQLTableResource struct {
 }
 
 type NoSQLTableModel struct {
-	ID           types.String `tfsdk:"id"`
-	TableName    types.String `tfsdk:"table_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
+	ID               types.String `tfsdk:"id"`
+	TableName        types.String `tfsdk:"table_name"`
+	ProviderType     types.String `tfsdk:"provider_type"`
 	PartitionKey     types.String `tfsdk:"partition_key"`
 	RangeKey         types.String `tfsdk:"range_key"`
 	BillingMode      types.String `tfsdk:"billing_mode"`
 	TTLAttributeName types.String `tfsdk:"ttl_attribute_name"`
-	ExtraConfig      types.Map    `tfsdk:"extra_config"` 
-	Region           types.String `tfsdk:"region"` 
+	ExtraConfig      types.Map    `tfsdk:"extra_config"`
+	Region           types.String `tfsdk:"region"`
 }
 
 func NewNoSQLTableResource() resource.Resource {

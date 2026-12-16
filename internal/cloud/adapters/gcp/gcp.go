@@ -21,11 +21,12 @@ import (
 
 type GCPAdapter struct{}
 
+const maxGCPCredentialsFileBytes = 1 << 20 // 1 MiB
+
 var (
-	defaultTokenSourceOnce sync.Once
-	defaultTokenSource     oauth2.TokenSource
-	defaultTokenSourceErr  error
-	gcpTokenSourceCache    sync.Map // map[[32]byte]oauth2.TokenSource
+	defaultTokenSourceMu sync.Mutex
+	defaultTokenSource   oauth2.TokenSource
+	gcpTokenSourceCache  sync.Map // map[[32]byte]oauth2.TokenSource
 )
 
 func validateGCPServiceAccountJSON(raw []byte) error {
@@ -33,28 +34,48 @@ func validateGCPServiceAccountJSON(raw []byte) error {
 		TokenURI string `json:"token_uri"`
 	}
 	if err := json.Unmarshal(raw, &meta); err == nil && meta.TokenURI != "" {
-		if meta.TokenURI != "https://oauth2.googleapis.com/token" &&
-			meta.TokenURI != "https://accounts.google.com/o/oauth2/token" &&
-			!strings.HasPrefix(meta.TokenURI, "http://127.0.0.1:") &&
-			!strings.HasPrefix(meta.TokenURI, "http://localhost:") {
+		u, err := url.Parse(strings.TrimSpace(meta.TokenURI))
+		if err != nil || u.Host == "" || u.User != nil {
 			return fmt.Errorf("untrusted GCP OAuth2 token_uri: %s", meta.TokenURI)
 		}
+		if meta.TokenURI == "https://oauth2.googleapis.com/token" ||
+			meta.TokenURI == "https://accounts.google.com/o/oauth2/token" {
+			return nil
+		}
+		host := strings.ToLower(u.Hostname())
+		if u.Scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "::1") {
+			return nil
+		}
+		return fmt.Errorf("untrusted GCP OAuth2 token_uri: %s", meta.TokenURI)
 	}
 	return nil
 }
 
 func getGCPAccessToken(ctx context.Context, req common.ResourceRequest) (string, error) {
+	oauthCtx := context.WithValue(context.Background(), oauth2.HTTPClient, common.HTTPClient)
 	if req.Attributes != nil {
 		if credJSON, ok := req.Attributes["gcp_credentials"].(string); ok && strings.TrimSpace(credJSON) != "" {
-			raw := []byte(credJSON)
-			if !strings.HasPrefix(strings.TrimSpace(credJSON), "{") {
-				if strings.Contains(credJSON, "..") || !strings.HasSuffix(strings.ToLower(strings.TrimSpace(credJSON)), ".json") {
+			trimmed := strings.TrimSpace(credJSON)
+			raw := []byte(trimmed)
+			if !strings.HasPrefix(trimmed, "{") {
+				if strings.Contains(trimmed, "..") || !strings.HasSuffix(strings.ToLower(trimmed), ".json") {
 					return "", fmt.Errorf("invalid GCP credentials file path: must be a .json file without path traversal")
 				}
+				cleanPath := filepath.Clean(trimmed)
 				/* #nosec G304 G703 */
-				if fileBytes, err := os.ReadFile(filepath.Clean(credJSON)); err == nil {
-					raw = fileBytes
+				info, statErr := os.Stat(cleanPath)
+				if statErr != nil {
+					return "", fmt.Errorf("GCP credentials file stat error: %w", statErr)
 				}
+				if !info.Mode().IsRegular() || info.Size() > maxGCPCredentialsFileBytes {
+					return "", fmt.Errorf("invalid GCP credentials file: must be a regular file <= %d bytes", maxGCPCredentialsFileBytes)
+				}
+				/* #nosec G304 G703 */
+				fileBytes, readErr := os.ReadFile(cleanPath)
+				if readErr != nil {
+					return "", fmt.Errorf("GCP credentials file read error: %w", readErr)
+				}
+				raw = fileBytes
 			}
 			cacheKey := sha256.Sum256(raw)
 			if cachedTS, ok := gcpTokenSourceCache.Load(cacheKey); ok {
@@ -67,7 +88,7 @@ func getGCPAccessToken(ctx context.Context, req common.ResourceRequest) (string,
 			if err := validateGCPServiceAccountJSON(raw); err != nil {
 				return "", err
 			}
-			creds, err := google.CredentialsFromJSON(ctx, raw, "https://www.googleapis.com/auth/cloud-platform")
+			creds, err := google.CredentialsFromJSON(oauthCtx, raw, "https://www.googleapis.com/auth/cloud-platform")
 			if err != nil {
 				return "", fmt.Errorf("GCP credentials parse error: %w", err)
 			}
@@ -80,13 +101,20 @@ func getGCPAccessToken(ctx context.Context, req common.ResourceRequest) (string,
 		}
 	}
 
-	defaultTokenSourceOnce.Do(func() {
-		defaultTokenSource, defaultTokenSourceErr = google.DefaultTokenSource(context.Background(), "https://www.googleapis.com/auth/cloud-platform")
-	})
-	if defaultTokenSourceErr != nil || defaultTokenSource == nil {
-		return "", fmt.Errorf("GCP authentication failed: %w", defaultTokenSourceErr)
+	defaultTokenSourceMu.Lock()
+	ts := defaultTokenSource
+	if ts == nil {
+		var err error
+		ts, err = google.DefaultTokenSource(oauthCtx, "https://www.googleapis.com/auth/cloud-platform")
+		if err != nil {
+			defaultTokenSourceMu.Unlock()
+			return "", fmt.Errorf("GCP authentication failed: %w", err)
+		}
+		defaultTokenSource = ts
 	}
-	token, err := defaultTokenSource.Token()
+	defaultTokenSourceMu.Unlock()
+
+	token, err := ts.Token()
 	if err != nil {
 		return "", fmt.Errorf("GCP OAuth2 token retrieval failed: %w", err)
 	}
@@ -282,6 +310,84 @@ func getGCPServiceEndpoint(project string, region string, resType string, name s
 	case "service_mesh":
 		endpoint = fmt.Sprintf("https://networkservices.googleapis.com/v1/projects/%s/locations/global/meshes?meshId=%s", escProject, escQueryName)
 		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "iam_policy_binding":
+		endpoint = fmt.Sprintf("https://cloudresourcemanager.googleapis.com/v1/projects/%s:setIamPolicy", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"policy": map[string]interface{}{"bindings": []map[string]string{{"role": name}}}})
+	case "audit_trail":
+		endpoint = fmt.Sprintf("https://logging.googleapis.com/v2/projects/%s/sinks", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "ddos_protection":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/global/securityPolicies", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "adaptiveProtectionConfig": map[string]interface{}{"layer7DdosDefenseConfig": map[string]bool{"enable": true}}})
+	case "private_ca":
+		endpoint = fmt.Sprintf("https://privateca.googleapis.com/v1/projects/%s/locations/%s/caPools/default/certificateAuthorities?certificateAuthorityId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"type": "SUBORDINATE"})
+	case "org_policy":
+		endpoint = fmt.Sprintf("https://orgpolicy.googleapis.com/v2/projects/%s/policies", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": fmt.Sprintf("projects/%s/policies/%s", cleanProj, name)})
+	case "kubernetes_node_pool":
+		endpoint = fmt.Sprintf("https://container.googleapis.com/v1/projects/%s/locations/%s/clusters/default/nodePools", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"nodePool": map[string]interface{}{"name": name, "initialNodeCount": 2}})
+	case "gpu_cluster":
+		endpoint = fmt.Sprintf("https://container.googleapis.com/v1/projects/%s/locations/%s/clusters/default/nodePools", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"nodePool": map[string]interface{}{"name": name, "config": map[string]string{"machineType": "a2-highgpu-1g"}}})
+	case "vm_image":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/global/images", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "cron_job":
+		endpoint = fmt.Sprintf("https://cloudscheduler.googleapis.com/v1/projects/%s/locations/%s/jobs", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": fmt.Sprintf("projects/%s/locations/%s/jobs/%s", cleanProj, cleanReg, name)})
+	case "spot_pool":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/zones/%s-a/instanceGroupManagers", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "targetSize": 2})
+	case "direct_connect":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/regions/%s/interconnectAttachments", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "flow_log":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/regions/%s/subnetworks/%s", escProject, escRegion, escName)
+		payload, _ = json.Marshal(map[string]interface{}{"enableFlowLogs": true})
+	case "network_firewall":
+		endpoint = fmt.Sprintf("https://networksecurity.googleapis.com/v1/projects/%s/locations/%s/firewallEndpoints?firewallEndpointId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "private_service":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/regions/%s/serviceAttachments", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "connectionPreference": "ACCEPT_MANUAL"})
+	case "ingress_certificate_map":
+		endpoint = fmt.Sprintf("https://certificatemanager.googleapis.com/v1/projects/%s/locations/global/certificateMaps?certificateMapId=%s", escProject, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "db_read_replica":
+		endpoint = fmt.Sprintf("https://sqladmin.googleapis.com/v1/projects/%s/instances", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "region": region, "instanceType": "READ_REPLICA_INSTANCE"})
+	case "graph_database":
+		endpoint = fmt.Sprintf("https://spanner.googleapis.com/v1/projects/%s/instances/default/databases", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"createStatement": fmt.Sprintf("CREATE DATABASE `%s`", name)})
+	case "timeseries_db":
+		endpoint = fmt.Sprintf("https://bigtableadmin.googleapis.com/v2/projects/%s/instances", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"instanceId": name})
+	case "storage_lifecycle_policy":
+		endpoint = fmt.Sprintf("https://storage.googleapis.com/storage/v1/b/%s", escName)
+		payload, _ = json.Marshal(map[string]interface{}{"lifecycle": map[string]interface{}{"rule": []map[string]interface{}{}}})
+	case "backup_plan":
+		endpoint = fmt.Sprintf("https://backupdr.googleapis.com/v1/projects/%s/locations/%s/backupPlans?backupPlanId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "data_catalog":
+		endpoint = fmt.Sprintf("https://dataplex.googleapis.com/v1/projects/%s/locations/%s/lakes?lakeId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"displayName": name})
+	case "email_service":
+		endpoint = fmt.Sprintf("https://pubsub.googleapis.com/v1/projects/%s/topics/%s", escProject, escName)
+		payload, _ = json.Marshal(map[string]interface{}{"labels": map[string]string{"channel": "email"}})
+	case "notification_channel":
+		endpoint = fmt.Sprintf("https://monitoring.googleapis.com/v3/projects/%s/notificationChannels", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"displayName": name, "type": "email"})
+	case "synthetic_canary":
+		endpoint = fmt.Sprintf("https://monitoring.googleapis.com/v3/projects/%s/uptimeCheckConfigs", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"displayName": name})
+	case "ai_guardrail":
+		endpoint = fmt.Sprintf("https://modelarmor.%s.rep.googleapis.com/v1/projects/%s/locations/%s/templates?templateId=%s", escRegion, escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "model_registry":
+		endpoint = fmt.Sprintf("https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/models:upload", escRegion, escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"model": map[string]string{"displayName": name}})
 	default:
 		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/zones/%s-a/instances", escProject, escRegion)
 		payload, _ = json.Marshal(map[string]interface{}{"name": name})
@@ -377,7 +483,7 @@ func (g *GCPAdapter) CreateResource(ctx context.Context, req common.ResourceRequ
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("GCP API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode >= 400 && resp.StatusCode != 409 {
@@ -422,7 +528,7 @@ func (g *GCPAdapter) ReadResource(ctx context.Context, req common.ResourceReques
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("GCP Read API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 
 	if resp.StatusCode == http.StatusNotFound {
 		return common.ResourceResponse{}, fmt.Errorf("%w: GCP resource %s not found", common.ErrNotFound, req.ResourceName)
@@ -471,7 +577,7 @@ func (g *GCPAdapter) UpdateResource(ctx context.Context, req common.ResourceRequ
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("GCP Update API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 	if resp.StatusCode >= 400 {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return common.ResourceResponse{}, fmt.Errorf("GCP API error (status %d) updating %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -508,7 +614,7 @@ func (g *GCPAdapter) DeleteResource(ctx context.Context, req common.ResourceRequ
 	if err != nil {
 		return fmt.Errorf("GCP Delete API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("GCP API error (status %d) deleting %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))

@@ -3,6 +3,8 @@ package resiliency
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -72,6 +74,24 @@ func TestRedactSensitiveLogInfo(t *testing.T) {
 	}
 	if RedactSensitiveString(`{"client_secret": "jsonSecretVal"}`) == `{"client_secret": "jsonSecretVal"}` {
 		t.Errorf("expected JSON-formatted client_secret to be redacted, got %q", msg)
+	}
+
+	// Verify AWS Access Key ID, GitHub PAT, and PEM private key redaction
+	secretMsg := "key=AKIAIOSFODNN7EXAMPLE pat=ghp_1234567890abcdefghijklmnopqrstuvwxyz -----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"
+	cleaned := RedactSensitiveString(secretMsg)
+	if strings.Contains(cleaned, "AKIAIOSFODNN7EXAMPLE") || strings.Contains(cleaned, "ghp_1234567890") || strings.Contains(cleaned, "BEGIN RSA PRIVATE KEY") {
+		t.Errorf("expected secrets to be redacted, got %q", cleaned)
+	}
+
+	// Verify sentinel error matching (errors.Is) is preserved after redaction without leaking token
+	sentinel := errors.New("resource not found")
+	wrapped := fmt.Errorf("%w: Authorization: Bearer super-secret-jwt-value", sentinel)
+	redactedWrapped := RedactSensitiveLogInfo(wrapped)
+	if !errors.Is(redactedWrapped, sentinel) {
+		t.Errorf("expected errors.Is to match wrapped sentinel after redaction")
+	}
+	if strings.Contains(redactedWrapped.Error(), "super-secret-jwt-value") {
+		t.Errorf("expected bearer token to be redacted in wrapped error, got %q", redactedWrapped.Error())
 	}
 }
 

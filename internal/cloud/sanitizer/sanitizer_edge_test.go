@@ -49,5 +49,19 @@ func TestSanitizeCloudIdentifierAndStripControlChars(t *testing.T) {
 	if stripped := StripControlChars(ansiInput); stripped != "prod-bucket[31m-spoofed" {
 		t.Errorf("expected control characters to be stripped, got %q", stripped)
 	}
+
+	// Filter-order path-traversal bypass: removing '!' between dots must not re-introduce '..'
+	if clean := SanitizeResourceName("abc.!.def", "aws", "storage_bucket"); clean != "abcdef" {
+		t.Errorf("expected filter-order '..' bypass to be stripped on S3 bucket, got %q", clean)
+	}
+	if clean := SanitizeResourceName("a.!.b", "gcp", "virtual_machine"); clean != "ab" {
+		t.Errorf("expected filter-order '..' bypass to be stripped on non-storage resource, got %q", clean)
+	}
+
+	// C1 control char (U+009B CSI) and Unicode bidi override (U+202E RLO) must be stripped
+	bidiInput := "safe\u009b31m\u202ename"
+	if stripped := StripControlChars(bidiInput); stripped != "safe31mname" {
+		t.Errorf("expected C1 and bidi override chars to be stripped, got %q", stripped)
+	}
 }
 

@@ -26,6 +26,11 @@ func TestAWSServiceEndpointMappingsAllResources(t *testing.T) {
 		"storage_transfer_job", "block_volume", "shared_filesystem", "tls_certificate",
 		"workflow", "batch_compute", "backup_vault", "distributed_tracing", "budget_alert",
 		"vector_index", "service_mesh",
+		"iam_policy_binding", "audit_trail", "ddos_protection", "private_ca", "org_policy",
+		"kubernetes_node_pool", "gpu_cluster", "vm_image", "cron_job", "spot_pool",
+		"direct_connect", "flow_log", "network_firewall", "private_service", "ingress_certificate_map",
+		"db_read_replica", "graph_database", "timeseries_db", "storage_lifecycle_policy", "backup_plan", "data_catalog",
+		"email_service", "notification_channel", "synthetic_canary", "ai_guardrail", "model_registry",
 	}
 
 	for _, rt := range resourceTypes {
@@ -82,5 +87,37 @@ func TestAWSAdapterMockLifecycle(t *testing.T) {
 
 	if err := adapter.DeleteResource(ctx, req); err != nil {
 		t.Fatalf("DeleteResource failed: %v", err)
+	}
+}
+
+func TestLoadAWSClientCachesPerCredentialsAndReusesS3Client(t *testing.T) {
+	ctx := context.Background()
+	attrs1 := map[string]interface{}{
+		"aws_access_key": "AKIAIOSFODNN7EXAMPLE",
+		"aws_secret_key": "secret-one-value",
+	}
+	attrs2 := map[string]interface{}{
+		"aws_access_key": "AKIAIOSFODNN7EXAMPLE",
+		"aws_secret_key": "secret-two-value",
+	}
+
+	c1, err := loadAWSClient(ctx, "us-west-2", attrs1)
+	if err != nil {
+		t.Fatalf("loadAWSClient(attrs1) failed: %v", err)
+	}
+	c1Again, err := loadAWSClient(ctx, "us-west-2", attrs1)
+	if err != nil {
+		t.Fatalf("loadAWSClient(attrs1) second call failed: %v", err)
+	}
+	if c1.s3Client != c1Again.s3Client {
+		t.Errorf("expected cached S3 client instance to be reused across calls")
+	}
+
+	c2, err := loadAWSClient(ctx, "us-west-2", attrs2)
+	if err != nil {
+		t.Fatalf("loadAWSClient(attrs2) failed: %v", err)
+	}
+	if c1.s3Client == c2.s3Client {
+		t.Errorf("expected distinct AWS client entries for different secret keys")
 	}
 }

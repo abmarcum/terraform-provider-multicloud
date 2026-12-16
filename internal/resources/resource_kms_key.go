@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -28,8 +28,8 @@ type KMSKeyModel struct {
 	KeyARNID     types.String `tfsdk:"key_arn_id"`
 	Description  types.String `tfsdk:"description"`
 	AliasName    types.String `tfsdk:"alias_name"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
-	Region       types.String `tfsdk:"region"` 
+	ExtraConfig  types.Map    `tfsdk:"extra_config"`
+	Region       types.String `tfsdk:"region"`
 }
 
 func NewKMSKeyResource() resource.Resource {

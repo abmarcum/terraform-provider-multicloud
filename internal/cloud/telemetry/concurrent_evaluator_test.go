@@ -26,3 +26,22 @@ func TestConcurrentEvaluator(t *testing.T) {
 		t.Errorf("expected 2 findings for unencrypted public azure container, got %d", len(results[2].Findings))
 	}
 }
+
+func TestConcurrentEvaluatorCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	tasks := make([]EvalTask, 32)
+	for i := range tasks {
+		tasks[i] = EvalTask{ResourceName: "res", ProviderType: "aws", ResourceType: "storage_bucket"}
+	}
+	results := ConcurrentEvaluator(ctx, tasks)
+	if len(results) != len(tasks) {
+		t.Fatalf("expected %d results, got %d", len(tasks), len(results))
+	}
+	for i, r := range results {
+		if r.ResourceName != "res" {
+			t.Errorf("result[%d] missing ResourceName", i)
+		}
+	}
+}

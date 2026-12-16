@@ -35,19 +35,25 @@ func ValidatePolicy(resourceType string, resourceName string, attributes map[str
 	if strings.Contains(resourceType, "storage_bucket") ||
 		strings.Contains(resourceType, "block_volume") ||
 		strings.Contains(resourceType, "shared_filesystem") ||
-		strings.Contains(resourceType, "backup_vault") {
+		strings.Contains(resourceType, "backup_vault") ||
+		strings.Contains(resourceType, "audit_trail") ||
+		strings.Contains(resourceType, "vm_image") ||
+		strings.Contains(resourceType, "graph_database") ||
+		strings.Contains(resourceType, "timeseries_db") ||
+		strings.Contains(resourceType, "data_catalog") ||
+		strings.Contains(resourceType, "model_registry") {
 		if enc, ok := attributes["encryption_enabled"].(bool); ok && !enc {
 			violations = append(violations, PolicyViolation{
 				RuleName:     "STORAGE_ENCRYPTION_REQUIRED",
 				ResourceName: resourceName,
 				Severity:     "HIGH",
-				Message:      fmt.Sprintf("Resource '%s' violates security policy: Storage and backup resources must enable encryption at rest.", resourceName),
+				Message:      fmt.Sprintf("Resource '%s' violates security policy: Storage, database, and backup resources must enable encryption at rest.", resourceName),
 			})
 		}
 	}
 
-	// Rule 2: Relational databases cannot be publicly accessible
-	if strings.Contains(resourceType, "db_instance") {
+	// Rule 2: Relational databases and read replicas cannot be publicly accessible
+	if strings.Contains(resourceType, "db_instance") || strings.Contains(resourceType, "db_read_replica") {
 		if public, ok := attributes["publicly_accessible"].(bool); ok && public {
 			violations = append(violations, PolicyViolation{
 				RuleName:     "DB_PUBLIC_ACCESS_DISALLOWED",

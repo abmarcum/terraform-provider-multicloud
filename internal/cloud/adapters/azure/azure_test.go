@@ -26,6 +26,11 @@ func TestAzureARMResourcePathMappingsAllResources(t *testing.T) {
 		"storage_transfer_job", "block_volume", "shared_filesystem", "tls_certificate",
 		"workflow", "batch_compute", "backup_vault", "distributed_tracing", "budget_alert",
 		"vector_index", "service_mesh",
+		"iam_policy_binding", "audit_trail", "ddos_protection", "private_ca", "org_policy",
+		"kubernetes_node_pool", "gpu_cluster", "vm_image", "cron_job", "spot_pool",
+		"direct_connect", "flow_log", "network_firewall", "private_service", "ingress_certificate_map",
+		"db_read_replica", "graph_database", "timeseries_db", "storage_lifecycle_policy", "backup_plan", "data_catalog",
+		"email_service", "notification_channel", "synthetic_canary", "ai_guardrail", "model_registry",
 	}
 
 	for _, rt := range resourceTypes {
@@ -68,5 +73,16 @@ func TestAzureAdapterMockLifecycle(t *testing.T) {
 
 	if err := adapter.DeleteResource(ctx, req); err != nil {
 		t.Fatalf("DeleteResource failed: %v", err)
+	}
+}
+
+func TestAzureTokenCacheKeyBindsClientSecret(t *testing.T) {
+	k1 := azureTokenCacheKey("tenant-1", "client-1", "secret-A")
+	k2 := azureTokenCacheKey("tenant-1", "client-1", "secret-B")
+	if k1 == k2 {
+		t.Errorf("expected distinct cache keys for different client secrets, both returned %q", k1)
+	}
+	if strings.Contains(k1, "secret-A") {
+		t.Errorf("expected cache key to hash clientSecret rather than store plaintext")
 	}
 }

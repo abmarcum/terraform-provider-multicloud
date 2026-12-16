@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,16 +21,16 @@ type DataSyncResource struct {
 }
 
 type DataSyncModel struct {
-	ID                types.String `tfsdk:"id"`
-	SyncName          types.String `tfsdk:"sync_name"`
-	SourceProvider    types.String `tfsdk:"source_provider"`
-	SourceBucket      types.String `tfsdk:"source_bucket"`
-	DestProvider      types.String `tfsdk:"destination_provider"`
-	DestBucket        types.String `tfsdk:"destination_bucket"`
-	SyncSchedule      types.String `tfsdk:"sync_schedule"`
-	SyncStatus        types.String `tfsdk:"sync_status"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
-	Region       types.String `tfsdk:"region"` 
+	ID             types.String `tfsdk:"id"`
+	SyncName       types.String `tfsdk:"sync_name"`
+	SourceProvider types.String `tfsdk:"source_provider"`
+	SourceBucket   types.String `tfsdk:"source_bucket"`
+	DestProvider   types.String `tfsdk:"destination_provider"`
+	DestBucket     types.String `tfsdk:"destination_bucket"`
+	SyncSchedule   types.String `tfsdk:"sync_schedule"`
+	SyncStatus     types.String `tfsdk:"sync_status"`
+	ExtraConfig    types.Map    `tfsdk:"extra_config"`
+	Region         types.String `tfsdk:"region"`
 }
 
 func NewDataSyncResource() resource.Resource {

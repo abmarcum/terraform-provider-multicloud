@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -27,8 +27,8 @@ type MessageQueueModel struct {
 	VisibilityTimeoutSeconds types.Int64  `tfsdk:"visibility_timeout_seconds"`
 	MessageRetentionSeconds  types.Int64  `tfsdk:"message_retention_seconds"`
 	MaxDeliveryAttempts      types.Int64  `tfsdk:"max_delivery_attempts"`
-	ExtraConfig              types.Map    `tfsdk:"extra_config"` 
-	Region                   types.String `tfsdk:"region"` 
+	ExtraConfig              types.Map    `tfsdk:"extra_config"`
+	Region                   types.String `tfsdk:"region"`
 }
 
 func NewMessageQueueResource() resource.Resource {

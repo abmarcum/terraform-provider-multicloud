@@ -22,14 +22,14 @@ type GlobalAnycastIPResource struct {
 }
 
 type GlobalAnycastIPModel struct {
-	ID             types.String `tfsdk:"id"`
-	Name           types.String `tfsdk:"name"`
-	ProviderType   types.String `tfsdk:"provider_type"`
-	Region         types.String `tfsdk:"region"`
-	IPAddressType  types.String `tfsdk:"ip_address_type"`
-	IPAddress      types.String `tfsdk:"ip_address"`
-	DNSName        types.String `tfsdk:"dns_name"`
-	ExtraConfig    types.Map    `tfsdk:"extra_config"`
+	ID            types.String `tfsdk:"id"`
+	Name          types.String `tfsdk:"name"`
+	ProviderType  types.String `tfsdk:"provider_type"`
+	Region        types.String `tfsdk:"region"`
+	IPAddressType types.String `tfsdk:"ip_address_type"`
+	IPAddress     types.String `tfsdk:"ip_address"`
+	DNSName       types.String `tfsdk:"dns_name"`
+	ExtraConfig   types.Map    `tfsdk:"extra_config"`
 }
 
 func NewGlobalAnycastIPResource() resource.Resource {

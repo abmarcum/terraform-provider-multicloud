@@ -1,6 +1,6 @@
 # Multi-Cloud Terraform Provider (`terraform-provider-multicloud`) Resources Reference Manual
 
-This technical manual details the complete schema attributes, required/optional parameters, read-only values, cloud targets, and `extra_config` escape hatches for all **70 unified resources** and **2 data sources** provided by `terraform-provider-multicloud`.
+This technical manual details the complete schema attributes, required/optional parameters, read-only values, cloud targets, and `extra_config` escape hatches for all **96 unified resources** and **10 data sources** provided by `terraform-provider-multicloud`.
 
 ---
 
@@ -11,7 +11,7 @@ All unified `multicloud_*` resources share the following standard attributes:
 - `provider_type` (String, Required) - Target cloud provider (`'aws'`, `'gcp'`, or `'azure'`).
 - `region` (String, Optional) - Target placement region (e.g. `'us-west-2'`, `'us-central1'`, `'eastus'`).
 - `id` (String, Read-Only) - State resource identifier string (`<cloud>/<region>/<name>`).
-- `extra_config` (Map[String], Optional) - Cloud-specific escape-hatch key-value map passed through to upstream cloud SDKs.
+- `extra_config` (Map[String], Optional) - Cloud-specific escape-hatch key-value map passed through to upstream cloud SDKs. Reserved credential/internal keys (`aws_*`, `gcp_credentials`, `azure_*`, `mock_mode`, `_client_manager`) are ignored, and all non-reserved values are scanned pre-apply for hardcoded secret leaks on `Create` and `Update`.
 
 ---
 
@@ -91,7 +91,9 @@ Unified virtual private network.
 - **Azure Target:** `azurerm_virtual_network`
 - **Attributes:**
   - `network_name` (String, Required) - Network name.
-  - `cidr_block` (String, Optional) - Primary IPv4 CIDR range (e.g. `'10.0.0.0/16'`).
+  - `cidr_block` (String, Required) - Primary IPv4/IPv6 CIDR range (e.g. `'10.0.0.0/16'`), validated pre-apply on `Create` and `Update`.
+  - `dns_servers` (List[String], Optional) - Custom DNS server addresses.
+  - `tags` (Map[String], Optional) - Key-value tags.
 
 ### `multicloud_subnet`
 Unified subnetwork.
@@ -100,9 +102,9 @@ Unified subnetwork.
 - **Azure Target:** `azurerm_subnet`
 - **Attributes:**
   - `subnet_name` (String, Required) - Subnet name.
-  - `vpc_id` (String, Optional) - Parent Virtual Network ID.
-  - `cidr_block` (String, Optional) - Subnet IPv4 CIDR range.
-  - `availability_zone` (String, Optional) - AZ placement.
+  - `network_id` (String, Required) - Parent Virtual Network ID.
+  - `cidr_block` (String, Required) - Subnet IPv4/IPv6 CIDR range, validated pre-apply on `Create` and `Update`.
+  - `private_ip_google_access` (Bool, Optional) - Enable Private Google Access on GCP subnets.
 
 ### `multicloud_static_ip`
 Unified static elastic IP address.
@@ -785,9 +787,17 @@ Unified L7 service mesh control plane.
   - `mtls_mode` (String, Optional) - `'STRICT'` or `'PERMISSIVE'`.
   - `egress_filter` (String, Optional) - `'ALLOW_ALL'` or `'DROP_ALL'`.
 
+### Extended Enterprise Resources (26 Additional Primitives)
+Full per-resource schemas and examples are generated in `docs/resources/` for:
+- **IAM, Governance & Security:** `multicloud_iam_policy_binding`, `multicloud_audit_trail`, `multicloud_ddos_protection`, `multicloud_private_ca`, `multicloud_org_policy`
+- **Compute & Kubernetes:** `multicloud_kubernetes_node_pool`, `multicloud_gpu_cluster`, `multicloud_vm_image`, `multicloud_cron_job`, `multicloud_spot_pool`
+- **Networking & Hybrid:** `multicloud_direct_connect`, `multicloud_flow_log`, `multicloud_network_firewall`, `multicloud_private_service`, `multicloud_ingress_certificate_map`
+- **Data, Databases & Storage Lifecycle:** `multicloud_db_read_replica`, `multicloud_graph_database`, `multicloud_timeseries_db`, `multicloud_storage_lifecycle_policy`, `multicloud_backup_plan`, `multicloud_data_catalog`
+- **Messaging, AI/ML & Observability:** `multicloud_email_service`, `multicloud_notification_channel`, `multicloud_synthetic_canary`, `multicloud_ai_guardrail`, `multicloud_model_registry`
+
 ---
 
-## 9. Data Sources
+## 9. Data Sources (10)
 
 ### `data "multicloud_resource"`
 Reads live or mock state and status for an existing cloud resource.
@@ -797,15 +807,39 @@ Reads live or mock state and status for an existing cloud resource.
   - `provider_type` (String, Required) - `'aws'`, `'gcp'`, or `'azure'`.
   - `region` (String, Optional) - Target cloud region.
   - `id` (String, Read-Only) - Discovered resource ID.
-  - `status` (String, Read-Only) - Upstream resource status (`'active'`, `'missing'`).
+  - `status` (String, Read-Only) - Upstream resource status (`'ACTIVE'`, `'RUNNING'`, `'SUCCEEDED'`).
 
 ### `data "multicloud_cost_estimate"`
 Calculates pre-apply monthly USD costs and Arm64 optimization savings.
 - **Attributes:**
   - `provider_type` (String, Required) - `'aws'`, `'gcp'`, or `'azure'`.
   - `resource_type` (String, Required) - Unified resource type name.
-  - `size_tier` (String, Required) - `'small'`, `'medium'`, `'large'`, or explicit SKU.
+  - `size_tier` (String, Optional) - `'small'`, `'medium'`, `'large'`, or explicit SKU.
   - `id` (String, Read-Only) - Computed estimate identifier.
   - `monthly_cost_usd` (Float64, Read-Only) - Estimated monthly spend in USD.
   - `suggested_tier` (String, Read-Only) - Suggested cost-optimized SKU.
   - `estimated_saving_usd` (Float64, Read-Only) - Monthly USD savings if optimized.
+
+### `data "multicloud_region_map"`
+Translates logical regions (`us-east`, `eu-west`, etc.) into canonical AWS/GCP/Azure regions and AZs (`aws_region`, `gcp_region`, `azure_region`, `aws_zones`, `gcp_zones`, `azure_zones`).
+
+### `data "multicloud_instance_types"`
+Resolves `min_vcpus`, `min_memory_gb`, and `architecture` (`x86_64`, `arm64`, `gpu`) into `recommended_type`, `instance_types`, and `monthly_cost_usd`.
+
+### `data "multicloud_compliance_audit"`
+Evaluates CIS Benchmarks, built-in policies, and optional `rego_policy` against resource attributes and returns `compliant`, `finding_count`, and `findings`.
+
+### `data "multicloud_kms_compliance"`
+Verifies CMK usage (`kms_key_arn`) and 90-day rotation (`rotation_enabled`), returning `compliant`, `is_cmk`, and `violation`.
+
+### `data "multicloud_secret_value"`
+Reads a secret version (`secret_name`, `version_id`) across AWS/GCP/Azure and returns `secret_value` (`Sensitive: true`) and `status`.
+
+### `data "multicloud_ip_ranges"`
+Returns published IPv4 (`cidr_blocks`) and IPv6 (`ipv6_cidr_blocks`) CIDR prefixes filtered by `provider_type`, `region`, and `service`.
+
+### `data "multicloud_availability_zones"`
+Lists availability zones (`zones`, `zone_count`) for any `provider_type` and `region`.
+
+### `data "multicloud_carbon_estimate"`
+Calculates regional `grid_carbon_intensity` (`gCO2eq/kWh`), `estimated_monthly_kg_co2`, `renewable_energy_pct`, and `greener_region_suggestion`.

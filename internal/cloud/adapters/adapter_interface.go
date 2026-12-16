@@ -55,6 +55,68 @@ func GetAdapter(provider string) (CloudAdapter, error) {
 	}
 }
 
+func sanitizeAttrsForOPA(attrs map[string]interface{}) map[string]interface{} {
+	if len(attrs) == 0 {
+		return nil
+	}
+	filtered := make(map[string]interface{}, len(attrs))
+	for k, v := range attrs {
+		if common.IsSensitiveOrInternalKey(k) {
+			continue
+		}
+		filtered[k] = v
+	}
+	return filtered
+}
+
+func scanValueForSecretLeaks(provider, cleanName string, val interface{}, depth int) error {
+	if val == nil || depth > 8 {
+		return nil
+	}
+	switch v := val.(type) {
+	case string:
+		if v != "" {
+			if findings := security.ScanForSecretLeaks(provider, cleanName, v); len(findings) > 0 {
+				return fmt.Errorf("pre-apply secret scanner blocked provisioning: %s", findings[0].Message)
+			}
+		}
+	case map[string]string:
+		for mk, mv := range v {
+			if common.IsSensitiveOrInternalKey(mk) || mv == "" {
+				continue
+			}
+			if findings := security.ScanForSecretLeaks(provider, cleanName, mv); len(findings) > 0 {
+				return fmt.Errorf("pre-apply secret scanner blocked provisioning: %s", findings[0].Message)
+			}
+		}
+	case map[string]interface{}:
+		for mk, mv := range v {
+			if common.IsSensitiveOrInternalKey(mk) {
+				continue
+			}
+			if err := scanValueForSecretLeaks(provider, cleanName, mv, depth+1); err != nil {
+				return err
+			}
+		}
+	case []string:
+		for _, item := range v {
+			if item == "" {
+				continue
+			}
+			if findings := security.ScanForSecretLeaks(provider, cleanName, item); len(findings) > 0 {
+				return fmt.Errorf("pre-apply secret scanner blocked provisioning: %s", findings[0].Message)
+			}
+		}
+	case []interface{}:
+		for _, item := range v {
+			if err := scanValueForSecretLeaks(provider, cleanName, item, depth+1); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func validatePreApplySecurity(provider, resType, cleanName string, extraAttrs map[string]interface{}) error {
 	violations := security.ValidatePolicy(resType, cleanName, extraAttrs)
 	if len(violations) > 0 {
@@ -62,7 +124,7 @@ func validatePreApplySecurity(provider, resType, cleanName string, extraAttrs ma
 	}
 
 	if os.Getenv("OPA_POLICY_PATH") != "" {
-		opaRes := security.EvaluateOPARegoPolicyWithAttrs(provider, resType, cleanName, "opa_policy_path", extraAttrs)
+		opaRes := security.EvaluateOPARegoPolicyWithAttrs(provider, resType, cleanName, "opa_policy_path", sanitizeAttrsForOPA(extraAttrs))
 		if !opaRes.Passed {
 			return fmt.Errorf("OPA policy violation: %s", opaRes.Violation)
 		}
@@ -72,11 +134,8 @@ func validatePreApplySecurity(provider, resType, cleanName string, extraAttrs ma
 		if common.IsSensitiveOrInternalKey(k) {
 			continue
 		}
-		if strVal, ok := v.(string); ok && strVal != "" {
-			findings := security.ScanForSecretLeaks(provider, cleanName, strVal)
-			if len(findings) > 0 {
-				return fmt.Errorf("pre-apply secret scanner blocked provisioning: %s", findings[0].Message)
-			}
+		if err := scanValueForSecretLeaks(provider, cleanName, v, 0); err != nil {
+			return err
 		}
 	}
 	return nil

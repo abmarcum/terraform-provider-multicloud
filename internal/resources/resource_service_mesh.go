@@ -21,13 +21,13 @@ type ServiceMeshResource struct {
 }
 
 type ServiceMeshModel struct {
-	ID            types.String `tfsdk:"id"`
-	MeshName      types.String `tfsdk:"mesh_name"`
-	ProviderType  types.String `tfsdk:"provider_type"`
-	Region        types.String `tfsdk:"region"`
-	MTLSMode      types.String `tfsdk:"mtls_mode"`
-	EgressFilter  types.String `tfsdk:"egress_filter"`
-	ExtraConfig   types.Map    `tfsdk:"extra_config"`
+	ID           types.String `tfsdk:"id"`
+	MeshName     types.String `tfsdk:"mesh_name"`
+	ProviderType types.String `tfsdk:"provider_type"`
+	Region       types.String `tfsdk:"region"`
+	MTLSMode     types.String `tfsdk:"mtls_mode"`
+	EgressFilter types.String `tfsdk:"egress_filter"`
+	ExtraConfig  types.Map    `tfsdk:"extra_config"`
 }
 
 func NewServiceMeshResource() resource.Resource {

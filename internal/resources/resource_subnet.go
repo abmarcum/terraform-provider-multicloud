@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,14 +21,14 @@ type SubnetResource struct {
 }
 
 type SubnetModel struct {
-	ID           types.String `tfsdk:"id"`
-	SubnetName   types.String `tfsdk:"subnet_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
-	NetworkID    types.String `tfsdk:"network_id"`
-	CIDRBlock               types.String `tfsdk:"cidr_block"`
-	PrivateIPGoogleAccess   types.Bool   `tfsdk:"private_ip_google_access"`
-	Region                  types.String `tfsdk:"region"`
-	ExtraConfig             types.Map    `tfsdk:"extra_config"` 
+	ID                    types.String `tfsdk:"id"`
+	SubnetName            types.String `tfsdk:"subnet_name"`
+	ProviderType          types.String `tfsdk:"provider_type"`
+	NetworkID             types.String `tfsdk:"network_id"`
+	CIDRBlock             types.String `tfsdk:"cidr_block"`
+	PrivateIPGoogleAccess types.Bool   `tfsdk:"private_ip_google_access"`
+	Region                types.String `tfsdk:"region"`
+	ExtraConfig           types.Map    `tfsdk:"extra_config"`
 }
 
 func NewSubnetResource() resource.Resource {
@@ -95,7 +95,11 @@ func (r *SubnetResource) Create(ctx context.Context, req resource.CreateRequest,
 	} else {
 		plan.Region = types.StringNull()
 	}
-	res, err := adapters.CreateCloudResource(ctx, providerType, "subnet", plan.SubnetName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, nil))
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.CIDRBlock.IsNull() && !plan.CIDRBlock.IsUnknown() && plan.CIDRBlock.ValueString() != "" {
+		extraAttrs["cidr_block"] = plan.CIDRBlock.ValueString()
+	}
+	res, err := adapters.CreateCloudResource(ctx, providerType, "subnet", plan.SubnetName.ValueString(), reg, buildResourceExtraAttrs(r.clientManager, providerType, plan.ExtraConfig, extraAttrs))
 	if err != nil {
 		resp.Diagnostics.AddError("Cloud Provision Error", err.Error())
 		return
@@ -160,7 +164,11 @@ func (r *SubnetResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "subnet", plan.SubnetName.ValueString(), plan.ExtraConfig, nil, resp) {
+	extraAttrs := make(map[string]interface{}, 1)
+	if !plan.CIDRBlock.IsNull() && !plan.CIDRBlock.IsUnknown() && plan.CIDRBlock.ValueString() != "" {
+		extraAttrs["cidr_block"] = plan.CIDRBlock.ValueString()
+	}
+	if !updateResourceLifecycle(ctx, r.clientManager, plan.ProviderType, plan.Region, "subnet", plan.SubnetName.ValueString(), plan.ExtraConfig, extraAttrs, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)

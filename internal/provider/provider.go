@@ -166,6 +166,32 @@ func (p *MulticloudProvider) Resources(ctx context.Context) []func() resource.Re
 		resources.NewBudgetAlertResource,
 		resources.NewVectorIndexResource,
 		resources.NewServiceMeshResource,
+		resources.NewIAMPolicyBindingResource,
+		resources.NewAuditTrailResource,
+		resources.NewDDoSProtectionResource,
+		resources.NewPrivateCAResource,
+		resources.NewOrgPolicyResource,
+		resources.NewKubernetesNodePoolResource,
+		resources.NewGPUClusterResource,
+		resources.NewVMImageResource,
+		resources.NewCronJobResource,
+		resources.NewSpotPoolResource,
+		resources.NewDirectConnectResource,
+		resources.NewFlowLogResource,
+		resources.NewNetworkFirewallResource,
+		resources.NewPrivateServiceResource,
+		resources.NewIngressCertificateMapResource,
+		resources.NewDBReadReplicaResource,
+		resources.NewGraphDatabaseResource,
+		resources.NewTimeseriesDBResource,
+		resources.NewStorageLifecyclePolicyResource,
+		resources.NewBackupPlanResource,
+		resources.NewDataCatalogResource,
+		resources.NewEmailServiceResource,
+		resources.NewNotificationChannelResource,
+		resources.NewSyntheticCanaryResource,
+		resources.NewAIGuardrailResource,
+		resources.NewModelRegistryResource,
 	}
 }
 
@@ -173,6 +199,14 @@ func (p *MulticloudProvider) DataSources(ctx context.Context) []func() datasourc
 	return []func() datasource.DataSource{
 		resources.NewCloudResourceDataSource,
 		resources.NewCostEstimateDataSource,
+		resources.NewRegionMapDataSource,
+		resources.NewInstanceTypesDataSource,
+		resources.NewComplianceAuditDataSource,
+		resources.NewKMSComplianceDataSource,
+		resources.NewSecretValueDataSource,
+		resources.NewIPRangesDataSource,
+		resources.NewAvailabilityZonesDataSource,
+		resources.NewCarbonEstimateDataSource,
 	}
 }
 
