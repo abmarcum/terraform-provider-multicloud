@@ -83,4 +83,4 @@ go run ./tools/cmd/tui
 2. **Sensitive Attributes & Pre-Apply Forwarding:** Mark secrets, passwords, and tokens as `Sensitive: true` in resource schemas, and forward security-relevant fields (`encryption_enabled`, `cidr_block`, `environment_variables`, inline code/policies/definitions, `tags`) on both `Create` and `Update`.
 3. **Hardened Outbound HTTP:** Use `internal/cloud/httpclient.NewHardened` and `httpclient.DrainAndClose` for all outbound HTTP requests to enforce TLS 1.2+, SSRF/redirect guards, and keep-alive connection pooling.
 4. **Naming Sanitization:** Pass resource names through `sanitizer.SanitizeResourceName()` and cloud identifiers through `sanitizer.SanitizeCloudIdentifier()`.
-5. **Security Checks & Docs:** Ensure `gosec ./...` and `govulncheck ./...` pass cleanly, update `docs/RESOURCES_REFERENCE.md`, and run `go run ./tools/cmd/gen-docs`.
+5. **Security Checks & Docs:** Ensure `gosec ./...` and `govulncheck ./...` pass cleanly, update [docs/RESOURCES_REFERENCE.md](docs/RESOURCES_REFERENCE.md) (and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for subsystem changes), and run `go run ./tools/cmd/gen-docs`.

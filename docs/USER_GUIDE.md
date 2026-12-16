@@ -1,13 +1,28 @@
-# Multi-Cloud Terraform Provider (`terraform-provider-multicloud`) User Guide
+# Multi-Cloud Terraform Provider (`terraform-provider-multicloud`) User Guide (`v0.2.0`)
 
-Welcome to the comprehensive user guide and operations runbook for `terraform-provider-multicloud`. This guide walks platform engineers and DevOps teams through authentication setups, HCL resource declarations, pre-apply security/cost intelligence, cloud-specific configuration pass-through (`extra_config`), migration from legacy cloud providers, and disaster recovery orchestration.
+Welcome to the user guide and operations runbook for `terraform-provider-multicloud` **`v0.2.0`**. This guide walks platform engineering and DevOps teams through provider setup, authentication, HCL resource declarations, `extra_config` escape hatches, pre-apply security/FinOps/GreenOps intelligence, data sources, legacy Terraform migration, and the included CLI tooling suite.
+
+> For internal system design, transport/SSRF hardening, and concurrency details, see [docs/ARCHITECTURE.md](ARCHITECTURE.md). For the full 96-resource mapping matrix and schemas, see [docs/RESOURCES_REFERENCE.md](RESOURCES_REFERENCE.md).
 
 ---
 
-## 1. Authentication Setup
+## 1. Provider Version & Authentication Setup
 
-### 1.1 AWS Authentication (Ambient IRSA / Static Credentials)
-The provider supports both ambient short-lived IAM credentials (recommended for EKS / EC2) and static credentials:
+Pin the `v0.2.0` release in your Terraform configuration:
+
+```hcl
+terraform {
+  required_providers {
+    multicloud = {
+      source  = "abmarcum/multicloud"
+      version = "~> 0.2.0"
+    }
+  }
+}
+```
+
+### 1.1 AWS Authentication (Ambient IRSA / Static Credentials / Env Vars)
+The provider supports ambient short-lived IAM credentials (recommended for EKS / EC2), environment variables (`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ACCOUNT_ID`), named profiles (`~/.aws/credentials`), or explicit HCL attributes:
 
 ```hcl
 provider "multicloud" {
@@ -194,3 +209,19 @@ resource "multicloud_storage_bucket" "prod_storage" {
   }
 }
 ```
+
+---
+
+## 6. Developer & Operations CLI Tooling
+
+| Command | Purpose |
+| :--- | :--- |
+| `go run ./tools/cmd/drift-detector --state terraform.tfstate` | Compares `.tfstate` against remote cloud state and CIS security rules to flag drift |
+| `go run ./tools/cmd/tui` | Interactive terminal inspector for monthly costs, CIS findings, and Arm64 optimizations |
+| `go run ./tools/cmd/tf-migrate --input-dir ./legacy_tf --migrate-state` | Converts legacy AWS/GCP/Azure `.tf` manifests to `multicloud_*` and generates `terraform state mv` scripts |
+| `go run ./tools/cmd/gen-resources` | Validates metadata and mandatory schema attributes across all 96 unified resources |
+| `go run ./tools/cmd/gen-docs` | Regenerates all 96 Terraform Registry markdown pages under `docs/resources/` |
+| `go run ./tools/cmd/gen-jsonschema` | Exports Draft-07 JSON Schema (`multicloud_schema.json`) covering all 96 resources |
+| `go run ./tools/cmd/gen-kratix` | Exports Kratix Promise / IDP catalog manifests for all 96 unified resources |
+| `go run ./tools/cmd/gen-sbom` | Exports an SPDX 2.3 SBOM (`sbom.spdx.json`) for supply-chain compliance |
+| `go run ./tools/cmd/gen-coverage` | Compiles statement coverage summaries and verifies quality gate metrics |
