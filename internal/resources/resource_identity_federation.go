@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,14 +21,14 @@ type IdentityFederationResource struct {
 }
 
 type IdentityFederationModel struct {
-	ID              types.String `tfsdk:"id"`
-	FederationName  types.String `tfsdk:"federation_name"`
-	IssuerCloud     types.String `tfsdk:"issuer_cloud"`
-	SubjectCloud    types.String `tfsdk:"subject_cloud"`
-	Audience        types.String `tfsdk:"audience"`
-	TrustStatus     types.String `tfsdk:"trust_status"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
-	Region       types.String `tfsdk:"region"` 
+	ID             types.String `tfsdk:"id"`
+	FederationName types.String `tfsdk:"federation_name"`
+	IssuerCloud    types.String `tfsdk:"issuer_cloud"`
+	SubjectCloud   types.String `tfsdk:"subject_cloud"`
+	Audience       types.String `tfsdk:"audience"`
+	TrustStatus    types.String `tfsdk:"trust_status"`
+	ExtraConfig    types.Map    `tfsdk:"extra_config"`
+	Region         types.String `tfsdk:"region"`
 }
 
 func NewIdentityFederationResource() resource.Resource {

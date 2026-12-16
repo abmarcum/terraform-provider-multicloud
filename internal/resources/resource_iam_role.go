@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -27,8 +27,8 @@ type IAMRoleModel struct {
 	Description      types.String `tfsdk:"description"`
 	AssumeRolePolicy types.String `tfsdk:"assume_role_policy"`
 	Path             types.String `tfsdk:"path"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
-	Region       types.String `tfsdk:"region"` 
+	ExtraConfig      types.Map    `tfsdk:"extra_config"`
+	Region           types.String `tfsdk:"region"`
 }
 
 func NewIAMRoleResource() resource.Resource {

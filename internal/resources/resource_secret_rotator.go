@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -27,8 +27,8 @@ type SecretRotatorModel struct {
 	SecretID             types.String `tfsdk:"secret_id"`
 	RotationIntervalDays types.Int64  `tfsdk:"rotation_interval_days"`
 	RotationStatus       types.String `tfsdk:"rotation_status"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
-	Region       types.String `tfsdk:"region"` 
+	ExtraConfig          types.Map    `tfsdk:"extra_config"`
+	Region               types.String `tfsdk:"region"`
 }
 
 func NewSecretRotatorResource() resource.Resource {

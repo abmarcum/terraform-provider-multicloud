@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,14 +21,14 @@ type KubernetesClusterResource struct {
 }
 
 type KubernetesClusterModel struct {
-	ID           types.String `tfsdk:"id"`
-	ClusterName  types.String `tfsdk:"cluster_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
-	Version      types.String `tfsdk:"version"`
+	ID                    types.String `tfsdk:"id"`
+	ClusterName           types.String `tfsdk:"cluster_name"`
+	ProviderType          types.String `tfsdk:"provider_type"`
+	Version               types.String `tfsdk:"version"`
 	NodeCount             types.Int64  `tfsdk:"node_count"`
 	PrivateClusterEnabled types.Bool   `tfsdk:"private_cluster_enabled"`
-	ExtraConfig           types.Map    `tfsdk:"extra_config"` 
-	Region                types.String `tfsdk:"region"` 
+	ExtraConfig           types.Map    `tfsdk:"extra_config"`
+	Region                types.String `tfsdk:"region"`
 }
 
 func NewKubernetesClusterResource() resource.Resource {

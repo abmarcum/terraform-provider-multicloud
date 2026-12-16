@@ -22,14 +22,14 @@ type CustomMachineTypeResource struct {
 }
 
 type CustomMachineTypeModel struct {
-	ID               types.String `tfsdk:"id"`
-	Name             types.String `tfsdk:"name"`
-	ProviderType     types.String `tfsdk:"provider_type"`
-	Region           types.String `tfsdk:"region"`
-	VCPUs            types.Int64  `tfsdk:"vcpus"`
-	MemoryMB         types.Int64  `tfsdk:"memory_mb"`
-	MachineTypeSpec  types.String `tfsdk:"machine_type_spec"`
-	ExtraConfig      types.Map    `tfsdk:"extra_config"`
+	ID              types.String `tfsdk:"id"`
+	Name            types.String `tfsdk:"name"`
+	ProviderType    types.String `tfsdk:"provider_type"`
+	Region          types.String `tfsdk:"region"`
+	VCPUs           types.Int64  `tfsdk:"vcpus"`
+	MemoryMB        types.Int64  `tfsdk:"memory_mb"`
+	MachineTypeSpec types.String `tfsdk:"machine_type_spec"`
+	ExtraConfig     types.Map    `tfsdk:"extra_config"`
 }
 
 func NewCustomMachineTypeResource() resource.Resource {

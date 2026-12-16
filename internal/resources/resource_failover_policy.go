@@ -1,9 +1,9 @@
 package resources
 
 import (
-	"strings"
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -29,7 +29,7 @@ type FailoverPolicyModel struct {
 	AutoFailover   types.Bool   `tfsdk:"auto_failover"`
 	FailoverStatus types.String `tfsdk:"failover_status"`
 	ExtraConfig    types.Map    `tfsdk:"extra_config"`
-	Region       types.String `tfsdk:"region"` 
+	Region         types.String `tfsdk:"region"`
 }
 
 func NewFailoverPolicyResource() resource.Resource {

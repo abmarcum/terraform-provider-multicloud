@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -26,8 +26,8 @@ type NATGatewayModel struct {
 	ProviderType types.String `tfsdk:"provider_type"`
 	SubnetID     types.String `tfsdk:"subnet_id"`
 	PublicIPID   types.String `tfsdk:"public_ip_id"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
-	Region       types.String `tfsdk:"region"` 
+	ExtraConfig  types.Map    `tfsdk:"extra_config"`
+	Region       types.String `tfsdk:"region"`
 }
 
 func NewNATGatewayResource() resource.Resource {

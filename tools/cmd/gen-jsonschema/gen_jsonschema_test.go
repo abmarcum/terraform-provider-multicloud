@@ -19,7 +19,7 @@ func TestJSONSchemaGen(t *testing.T) {
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("failed to unmarshal multicloud_schema.json: %v", err)
 	}
-	if len(parsed.Definitions) != 70 {
-		t.Errorf("expected 70 resource definitions in JSON Schema, got %d", len(parsed.Definitions))
+	if len(parsed.Definitions) != 96 {
+		t.Errorf("expected 96 resource definitions in JSON Schema, got %d", len(parsed.Definitions))
 	}
 }

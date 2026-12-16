@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,14 +21,14 @@ type PubSubTopicResource struct {
 }
 
 type PubSubTopicModel struct {
-	ID           types.String `tfsdk:"id"`
-	TopicName    types.String `tfsdk:"topic_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
+	ID             types.String `tfsdk:"id"`
+	TopicName      types.String `tfsdk:"topic_name"`
+	ProviderType   types.String `tfsdk:"provider_type"`
 	TopicARNID     types.String `tfsdk:"topic_arn_id"`
 	KMSMasterKeyID types.String `tfsdk:"kms_master_key_id"`
 	FIFOTopic      types.Bool   `tfsdk:"fifo_topic"`
-	ExtraConfig    types.Map    `tfsdk:"extra_config"` 
-	Region         types.String `tfsdk:"region"` 
+	ExtraConfig    types.Map    `tfsdk:"extra_config"`
+	Region         types.String `tfsdk:"region"`
 }
 
 func NewPubSubTopicResource() resource.Resource {

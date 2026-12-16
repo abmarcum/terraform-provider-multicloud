@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,12 +21,12 @@ type ContainerAppResource struct {
 }
 
 type ContainerAppModel struct {
-	ID           types.String `tfsdk:"id"`
-	AppName      types.String `tfsdk:"app_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
-	Image        types.String `tfsdk:"image"`
-	CPU          types.String `tfsdk:"cpu"`
-	Memory       types.String `tfsdk:"memory"`
+	ID                   types.String `tfsdk:"id"`
+	AppName              types.String `tfsdk:"app_name"`
+	ProviderType         types.String `tfsdk:"provider_type"`
+	Image                types.String `tfsdk:"image"`
+	CPU                  types.String `tfsdk:"cpu"`
+	Memory               types.String `tfsdk:"memory"`
 	Port                 types.Int64  `tfsdk:"port"`
 	MinReplicas          types.Int64  `tfsdk:"min_replicas"`
 	MaxReplicas          types.Int64  `tfsdk:"max_replicas"`

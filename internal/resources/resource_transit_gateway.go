@@ -21,13 +21,13 @@ type TransitGatewayResource struct {
 }
 
 type TransitGatewayModel struct {
-	ID                           types.String `tfsdk:"id"`
-	GatewayName                  types.String `tfsdk:"gateway_name"`
-	ProviderType                 types.String `tfsdk:"provider_type"`
-	ASN                          types.Int64  `tfsdk:"asn"`
+	ID                          types.String `tfsdk:"id"`
+	GatewayName                 types.String `tfsdk:"gateway_name"`
+	ProviderType                types.String `tfsdk:"provider_type"`
+	ASN                         types.Int64  `tfsdk:"asn"`
 	AutoAcceptSharedAttachments types.Bool   `tfsdk:"auto_accept_shared_attachments"`
-	Region                       types.String `tfsdk:"region"`
-	ExtraConfig                  types.Map    `tfsdk:"extra_config"`
+	Region                      types.String `tfsdk:"region"`
+	ExtraConfig                 types.Map    `tfsdk:"extra_config"`
 }
 
 func NewTransitGatewayResource() resource.Resource {

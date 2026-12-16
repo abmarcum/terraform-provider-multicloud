@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -28,7 +28,7 @@ type VirtualNetworkModel struct {
 	CIDRBlock    types.String `tfsdk:"cidr_block"`
 	DNSServers   types.List   `tfsdk:"dns_servers"`
 	Tags         types.Map    `tfsdk:"tags"`
-	ExtraConfig  types.Map    `tfsdk:"extra_config"` 
+	ExtraConfig  types.Map    `tfsdk:"extra_config"`
 }
 
 func NewVirtualNetworkResource() resource.Resource {

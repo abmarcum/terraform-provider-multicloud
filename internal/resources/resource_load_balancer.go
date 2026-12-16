@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,11 +21,11 @@ type LoadBalancerResource struct {
 }
 
 type LoadBalancerModel struct {
-	ID           types.String `tfsdk:"id"`
-	BalancerName types.String `tfsdk:"balancer_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
-	Internal     types.Bool   `tfsdk:"internal"`
-	BalancerType types.String `tfsdk:"balancer_type"`
+	ID                 types.String `tfsdk:"id"`
+	BalancerName       types.String `tfsdk:"balancer_name"`
+	ProviderType       types.String `tfsdk:"provider_type"`
+	Internal           types.Bool   `tfsdk:"internal"`
+	BalancerType       types.String `tfsdk:"balancer_type"`
 	SubnetIDs          types.List   `tfsdk:"subnet_ids"`
 	IdleTimeoutSeconds types.Int64  `tfsdk:"idle_timeout_seconds"`
 	Region             types.String `tfsdk:"region"`

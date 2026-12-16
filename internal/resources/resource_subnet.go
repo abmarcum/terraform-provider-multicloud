@@ -1,8 +1,8 @@
 package resources
 
 import (
-	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"context"
+	"github.com/abmarcum/multi-cloud-provider/internal/cloud/adapters"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -21,14 +21,14 @@ type SubnetResource struct {
 }
 
 type SubnetModel struct {
-	ID           types.String `tfsdk:"id"`
-	SubnetName   types.String `tfsdk:"subnet_name"`
-	ProviderType types.String `tfsdk:"provider_type"`
-	NetworkID    types.String `tfsdk:"network_id"`
-	CIDRBlock               types.String `tfsdk:"cidr_block"`
-	PrivateIPGoogleAccess   types.Bool   `tfsdk:"private_ip_google_access"`
-	Region                  types.String `tfsdk:"region"`
-	ExtraConfig             types.Map    `tfsdk:"extra_config"` 
+	ID                    types.String `tfsdk:"id"`
+	SubnetName            types.String `tfsdk:"subnet_name"`
+	ProviderType          types.String `tfsdk:"provider_type"`
+	NetworkID             types.String `tfsdk:"network_id"`
+	CIDRBlock             types.String `tfsdk:"cidr_block"`
+	PrivateIPGoogleAccess types.Bool   `tfsdk:"private_ip_google_access"`
+	Region                types.String `tfsdk:"region"`
+	ExtraConfig           types.Map    `tfsdk:"extra_config"`
 }
 
 func NewSubnetResource() resource.Resource {
