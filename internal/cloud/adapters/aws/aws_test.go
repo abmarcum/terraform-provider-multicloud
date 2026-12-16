@@ -84,3 +84,35 @@ func TestAWSAdapterMockLifecycle(t *testing.T) {
 		t.Fatalf("DeleteResource failed: %v", err)
 	}
 }
+
+func TestLoadAWSClientCachesPerCredentialsAndReusesS3Client(t *testing.T) {
+	ctx := context.Background()
+	attrs1 := map[string]interface{}{
+		"aws_access_key": "AKIAIOSFODNN7EXAMPLE",
+		"aws_secret_key": "secret-one-value",
+	}
+	attrs2 := map[string]interface{}{
+		"aws_access_key": "AKIAIOSFODNN7EXAMPLE",
+		"aws_secret_key": "secret-two-value",
+	}
+
+	c1, err := loadAWSClient(ctx, "us-west-2", attrs1)
+	if err != nil {
+		t.Fatalf("loadAWSClient(attrs1) failed: %v", err)
+	}
+	c1Again, err := loadAWSClient(ctx, "us-west-2", attrs1)
+	if err != nil {
+		t.Fatalf("loadAWSClient(attrs1) second call failed: %v", err)
+	}
+	if c1.s3Client != c1Again.s3Client {
+		t.Errorf("expected cached S3 client instance to be reused across calls")
+	}
+
+	c2, err := loadAWSClient(ctx, "us-west-2", attrs2)
+	if err != nil {
+		t.Fatalf("loadAWSClient(attrs2) failed: %v", err)
+	}
+	if c1.s3Client == c2.s3Client {
+		t.Errorf("expected distinct AWS client entries for different secret keys")
+	}
+}

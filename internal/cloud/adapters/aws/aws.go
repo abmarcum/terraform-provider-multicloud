@@ -25,12 +25,17 @@ import (
 
 type AWSAdapter struct{}
 
+type cachedAWSClient struct {
+	cfg      aws.Config
+	s3Client *s3.Client
+}
+
 var (
-	awsConfigCache sync.Map
+	awsConfigCache sync.Map // map[string]cachedAWSClient
 	awsSigner      = v4.NewSigner()
 )
 
-func loadAWSConfig(ctx context.Context, region string, attrs map[string]interface{}) (aws.Config, error) {
+func loadAWSClient(ctx context.Context, region string, attrs map[string]interface{}) (cachedAWSClient, error) {
 	var ak, sk, profile string
 	if attrs != nil {
 		ak, _ = attrs["aws_access_key"].(string)
@@ -41,37 +46,35 @@ func loadAWSConfig(ctx context.Context, region string, attrs map[string]interfac
 	cacheKey := region
 	if ak != "" && sk != "" {
 		skSum := sha256.Sum256([]byte(sk))
-		cacheKey = region + ":ak:" + ak + ":" + hex.EncodeToString(skSum[:8])
+		cacheKey = region + ":ak:" + ak + ":" + hex.EncodeToString(skSum[:])
 	} else if profile != "" {
 		cacheKey = region + ":prof:" + profile
 	}
 
 	if cached, ok := awsConfigCache.Load(cacheKey); ok {
-		return cached.(aws.Config), nil
+		return cached.(cachedAWSClient), nil
 	}
 
-	var (
-		cfg aws.Config
-		err error
-	)
+	opts := []func(*config.LoadOptions) error{
+		config.WithRegion(region),
+		config.WithHTTPClient(common.HTTPClient),
+	}
 	if ak != "" && sk != "" {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion(region),
-			config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(ak, sk, "")),
-		)
+		opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(ak, sk, "")))
 	} else if profile != "" {
-		cfg, err = config.LoadDefaultConfig(ctx,
-			config.WithRegion(region),
-			config.WithSharedConfigProfile(profile),
-		)
-	} else {
-		cfg, err = config.LoadDefaultConfig(ctx, config.WithRegion(region))
+		opts = append(opts, config.WithSharedConfigProfile(profile))
 	}
 
-	if err == nil {
-		awsConfigCache.Store(cacheKey, cfg)
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return cachedAWSClient{}, err
 	}
-	return cfg, err
+	entry := cachedAWSClient{
+		cfg:      cfg,
+		s3Client: s3.NewFromConfig(cfg),
+	}
+	awsConfigCache.Store(cacheKey, entry)
+	return entry, nil
 }
 
 func awsServiceNameForResource(resType string) string {
@@ -468,10 +471,13 @@ func (a *AWSAdapter) CreateResource(ctx context.Context, req common.ResourceRequ
 		}, nil
 	}
 
-	cfg, err := loadAWSConfig(ctx, region, req.Attributes)
-	if err == nil && req.ResourceType == "storage_bucket" {
-		s3Client := s3.NewFromConfig(cfg)
-		_, err := s3Client.CreateBucket(ctx, &s3.CreateBucketInput{
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return common.ResourceResponse{}, fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
+	if req.ResourceType == "storage_bucket" {
+		_, err := clientEntry.s3Client.CreateBucket(ctx, &s3.CreateBucketInput{
 			Bucket: aws.String(req.ResourceName),
 		})
 		if err == nil {
@@ -503,7 +509,7 @@ func (a *AWSAdapter) CreateResource(ctx context.Context, req common.ResourceRequ
 		if err != nil {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		if resp.StatusCode >= 400 {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live API error (status %d) for %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -528,10 +534,13 @@ func (a *AWSAdapter) ReadResource(ctx context.Context, req common.ResourceReques
 		}, nil
 	}
 
-	cfg, err := loadAWSConfig(ctx, region, req.Attributes)
-	if err == nil && req.ResourceType == "storage_bucket" {
-		s3Client := s3.NewFromConfig(cfg)
-		_, err := s3Client.HeadBucket(ctx, &s3.HeadBucketInput{
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return common.ResourceResponse{}, fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
+	if req.ResourceType == "storage_bucket" {
+		_, err := clientEntry.s3Client.HeadBucket(ctx, &s3.HeadBucketInput{
 			Bucket: aws.String(req.ResourceName),
 		})
 		if err != nil {
@@ -561,7 +570,7 @@ func (a *AWSAdapter) ReadResource(ctx context.Context, req common.ResourceReques
 		if err != nil {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live Read API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		if resp.StatusCode == http.StatusNotFound {
 			return common.ResourceResponse{}, fmt.Errorf("%w: AWS resource %s not found", common.ErrNotFound, req.ResourceName)
 		}
@@ -589,7 +598,11 @@ func (a *AWSAdapter) UpdateResource(ctx context.Context, req common.ResourceRequ
 		}, nil
 	}
 
-	cfg, _ := loadAWSConfig(ctx, region, req.Attributes)
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return common.ResourceResponse{}, fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
 	apiEndpoint, method, payload := getAWSServiceEndpoint(region, req.ResourceType, req.ResourceName)
 	if apiEndpoint != "" {
 		httpReq, err := http.NewRequestWithContext(ctx, method, apiEndpoint, bytes.NewBuffer(payload))
@@ -608,7 +621,7 @@ func (a *AWSAdapter) UpdateResource(ctx context.Context, req common.ResourceRequ
 		if err != nil {
 			return common.ResourceResponse{}, fmt.Errorf("AWS live Update API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		if resp.StatusCode >= 400 {
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			return common.ResourceResponse{}, fmt.Errorf("AWS live API error (status %d) updating %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -627,10 +640,13 @@ func (a *AWSAdapter) DeleteResource(ctx context.Context, req common.ResourceRequ
 		return nil
 	}
 
-	cfg, err := loadAWSConfig(ctx, region, req.Attributes)
-	if err == nil && req.ResourceType == "storage_bucket" {
-		s3Client := s3.NewFromConfig(cfg)
-		_, err := s3Client.DeleteBucket(ctx, &s3.DeleteBucketInput{
+	clientEntry, err := loadAWSClient(ctx, region, req.Attributes)
+	if err != nil {
+		return fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	cfg := clientEntry.cfg
+	if req.ResourceType == "storage_bucket" {
+		_, err := clientEntry.s3Client.DeleteBucket(ctx, &s3.DeleteBucketInput{
 			Bucket: aws.String(req.ResourceName),
 		})
 		if err != nil && !strings.Contains(strings.ToLower(err.Error()), "nosuchbucket") && !strings.Contains(err.Error(), "404") {
@@ -657,7 +673,7 @@ func (a *AWSAdapter) DeleteResource(ctx context.Context, req common.ResourceRequ
 		if err != nil {
 			return fmt.Errorf("AWS live Delete API call error: %w", err)
 		}
-		defer resp.Body.Close()
+		defer common.DrainAndClose(resp.Body)
 		if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
 			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			return fmt.Errorf("AWS live API error (status %d) deleting %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))

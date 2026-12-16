@@ -3,6 +3,8 @@ package azure
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,10 +25,17 @@ type cachedAzureToken struct {
 	expiresAt time.Time
 }
 
+const maxAzureTokenCacheEntries = 256
+
 var (
 	azureTokenMu    sync.RWMutex
 	azureTokenCache = make(map[string]cachedAzureToken)
 )
+
+func azureTokenCacheKey(tenantID, clientID, clientSecret string) string {
+	sum := sha256.Sum256([]byte(clientSecret))
+	return tenantID + ":" + clientID + ":" + hex.EncodeToString(sum[:])
+}
 
 func getAzureSubscriptionID(req common.ResourceRequest) string {
 	sub := os.Getenv("AZURE_SUBSCRIPTION_ID")
@@ -75,7 +84,7 @@ func getAzureBearerToken(ctx context.Context, req common.ResourceRequest) string
 	}
 
 	if tenantID != "" && clientID != "" && clientSecret != "" {
-		cacheKey := tenantID + ":" + clientID
+		cacheKey := azureTokenCacheKey(tenantID, clientID, clientSecret)
 		azureTokenMu.RLock()
 		if entry, ok := azureTokenCache[cacheKey]; ok && time.Now().Before(entry.expiresAt) {
 			azureTokenMu.RUnlock()
@@ -97,7 +106,7 @@ func getAzureBearerToken(ctx context.Context, req common.ResourceRequest) string
 			/* #nosec G107 G704 */
 			resp, err := common.HTTPClient.Do(httpReq)
 			if err == nil {
-				defer resp.Body.Close()
+				defer common.DrainAndClose(resp.Body)
 				if resp.StatusCode == http.StatusOK {
 					var tokResp struct {
 						AccessToken string `json:"access_token"`
@@ -108,10 +117,26 @@ func getAzureBearerToken(ctx context.Context, req common.ResourceRequest) string
 						if tokResp.ExpiresIn > 120 {
 							ttl = time.Duration(tokResp.ExpiresIn-60) * time.Second
 						}
+						now := time.Now()
 						azureTokenMu.Lock()
+						if len(azureTokenCache) >= maxAzureTokenCacheEntries {
+							for k, v := range azureTokenCache {
+								if now.After(v.expiresAt) {
+									delete(azureTokenCache, k)
+								}
+							}
+							if len(azureTokenCache) >= maxAzureTokenCacheEntries {
+								for k := range azureTokenCache {
+									delete(azureTokenCache, k)
+									if len(azureTokenCache) < maxAzureTokenCacheEntries {
+										break
+									}
+								}
+							}
+						}
 						azureTokenCache[cacheKey] = cachedAzureToken{
 							token:     tokResp.AccessToken,
-							expiresAt: time.Now().Add(ttl),
+							expiresAt: now.Add(ttl),
 						}
 						azureTokenMu.Unlock()
 						return tokResp.AccessToken
@@ -335,7 +360,7 @@ func (az *AzureAdapter) CreateResource(ctx context.Context, req common.ResourceR
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("azure ARM API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode >= 400 {
@@ -381,7 +406,7 @@ func (az *AzureAdapter) ReadResource(ctx context.Context, req common.ResourceReq
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("azure Read ARM API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 
 	if resp.StatusCode == http.StatusNotFound {
 		return common.ResourceResponse{}, fmt.Errorf("%w: Azure resource %s not found", common.ErrNotFound, req.ResourceName)
@@ -431,7 +456,7 @@ func (az *AzureAdapter) UpdateResource(ctx context.Context, req common.ResourceR
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("azure Update ARM API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 	if resp.StatusCode >= 400 {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return common.ResourceResponse{}, fmt.Errorf("azure ARM API error (status %d) updating %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -468,7 +493,7 @@ func (az *AzureAdapter) DeleteResource(ctx context.Context, req common.ResourceR
 	if err != nil {
 		return fmt.Errorf("azure Delete ARM API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("azure ARM API error (status %d) deleting %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))

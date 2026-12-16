@@ -73,3 +73,39 @@ func TestGCPAdapterMockLifecycle(t *testing.T) {
 		t.Fatalf("DeleteResource failed: %v", err)
 	}
 }
+
+func TestValidateGCPServiceAccountJSONTokenURI(t *testing.T) {
+	tests := []struct {
+		name    string
+		jsonStr string
+		wantErr bool
+	}{
+		{"official google oauth2", `{"token_uri":"https://oauth2.googleapis.com/token"}`, false},
+		{"official accounts google", `{"token_uri":"https://accounts.google.com/o/oauth2/token"}`, false},
+		{"localhost test endpoint", `{"token_uri":"http://127.0.0.1:8080/token"}`, false},
+		{"reject userinfo prefix bypass", `{"token_uri":"http://127.0.0.1:80@169.254.169.254/latest/meta-data/"}`, true},
+		{"reject localhost userinfo bypass", `{"token_uri":"http://localhost:80@evil.example.com/token"}`, true},
+		{"reject arbitrary remote host", `{"token_uri":"https://evil.example.com/token"}`, true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateGCPServiceAccountJSON([]byte(tc.jsonStr))
+			if (err != nil) != tc.wantErr {
+				t.Errorf("validateGCPServiceAccountJSON(%s) err = %v; wantErr %v", tc.jsonStr, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestGetGCPAccessTokenRejectsMissingCredentialsFile(t *testing.T) {
+	req := common.ResourceRequest{
+		Attributes: map[string]interface{}{
+			"gcp_credentials": "/nonexistent/path/to/creds.json",
+		},
+	}
+	_, err := getGCPAccessToken(context.Background(), req)
+	if err == nil || !strings.Contains(err.Error(), "stat error") {
+		t.Errorf("expected explicit credentials file stat error, got: %v", err)
+	}
+}

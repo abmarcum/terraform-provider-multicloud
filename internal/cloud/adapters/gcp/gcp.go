@@ -21,11 +21,12 @@ import (
 
 type GCPAdapter struct{}
 
+const maxGCPCredentialsFileBytes = 1 << 20 // 1 MiB
+
 var (
-	defaultTokenSourceOnce sync.Once
-	defaultTokenSource     oauth2.TokenSource
-	defaultTokenSourceErr  error
-	gcpTokenSourceCache    sync.Map // map[[32]byte]oauth2.TokenSource
+	defaultTokenSourceMu sync.Mutex
+	defaultTokenSource   oauth2.TokenSource
+	gcpTokenSourceCache  sync.Map // map[[32]byte]oauth2.TokenSource
 )
 
 func validateGCPServiceAccountJSON(raw []byte) error {
@@ -33,28 +34,48 @@ func validateGCPServiceAccountJSON(raw []byte) error {
 		TokenURI string `json:"token_uri"`
 	}
 	if err := json.Unmarshal(raw, &meta); err == nil && meta.TokenURI != "" {
-		if meta.TokenURI != "https://oauth2.googleapis.com/token" &&
-			meta.TokenURI != "https://accounts.google.com/o/oauth2/token" &&
-			!strings.HasPrefix(meta.TokenURI, "http://127.0.0.1:") &&
-			!strings.HasPrefix(meta.TokenURI, "http://localhost:") {
+		u, err := url.Parse(strings.TrimSpace(meta.TokenURI))
+		if err != nil || u.Host == "" || u.User != nil {
 			return fmt.Errorf("untrusted GCP OAuth2 token_uri: %s", meta.TokenURI)
 		}
+		if meta.TokenURI == "https://oauth2.googleapis.com/token" ||
+			meta.TokenURI == "https://accounts.google.com/o/oauth2/token" {
+			return nil
+		}
+		host := strings.ToLower(u.Hostname())
+		if u.Scheme == "http" && (host == "127.0.0.1" || host == "localhost" || host == "::1") {
+			return nil
+		}
+		return fmt.Errorf("untrusted GCP OAuth2 token_uri: %s", meta.TokenURI)
 	}
 	return nil
 }
 
 func getGCPAccessToken(ctx context.Context, req common.ResourceRequest) (string, error) {
+	oauthCtx := context.WithValue(context.Background(), oauth2.HTTPClient, common.HTTPClient)
 	if req.Attributes != nil {
 		if credJSON, ok := req.Attributes["gcp_credentials"].(string); ok && strings.TrimSpace(credJSON) != "" {
-			raw := []byte(credJSON)
-			if !strings.HasPrefix(strings.TrimSpace(credJSON), "{") {
-				if strings.Contains(credJSON, "..") || !strings.HasSuffix(strings.ToLower(strings.TrimSpace(credJSON)), ".json") {
+			trimmed := strings.TrimSpace(credJSON)
+			raw := []byte(trimmed)
+			if !strings.HasPrefix(trimmed, "{") {
+				if strings.Contains(trimmed, "..") || !strings.HasSuffix(strings.ToLower(trimmed), ".json") {
 					return "", fmt.Errorf("invalid GCP credentials file path: must be a .json file without path traversal")
 				}
+				cleanPath := filepath.Clean(trimmed)
 				/* #nosec G304 G703 */
-				if fileBytes, err := os.ReadFile(filepath.Clean(credJSON)); err == nil {
-					raw = fileBytes
+				info, statErr := os.Stat(cleanPath)
+				if statErr != nil {
+					return "", fmt.Errorf("GCP credentials file stat error: %w", statErr)
 				}
+				if !info.Mode().IsRegular() || info.Size() > maxGCPCredentialsFileBytes {
+					return "", fmt.Errorf("invalid GCP credentials file: must be a regular file <= %d bytes", maxGCPCredentialsFileBytes)
+				}
+				/* #nosec G304 G703 */
+				fileBytes, readErr := os.ReadFile(cleanPath)
+				if readErr != nil {
+					return "", fmt.Errorf("GCP credentials file read error: %w", readErr)
+				}
+				raw = fileBytes
 			}
 			cacheKey := sha256.Sum256(raw)
 			if cachedTS, ok := gcpTokenSourceCache.Load(cacheKey); ok {
@@ -67,7 +88,7 @@ func getGCPAccessToken(ctx context.Context, req common.ResourceRequest) (string,
 			if err := validateGCPServiceAccountJSON(raw); err != nil {
 				return "", err
 			}
-			creds, err := google.CredentialsFromJSON(ctx, raw, "https://www.googleapis.com/auth/cloud-platform")
+			creds, err := google.CredentialsFromJSON(oauthCtx, raw, "https://www.googleapis.com/auth/cloud-platform")
 			if err != nil {
 				return "", fmt.Errorf("GCP credentials parse error: %w", err)
 			}
@@ -80,13 +101,20 @@ func getGCPAccessToken(ctx context.Context, req common.ResourceRequest) (string,
 		}
 	}
 
-	defaultTokenSourceOnce.Do(func() {
-		defaultTokenSource, defaultTokenSourceErr = google.DefaultTokenSource(context.Background(), "https://www.googleapis.com/auth/cloud-platform")
-	})
-	if defaultTokenSourceErr != nil || defaultTokenSource == nil {
-		return "", fmt.Errorf("GCP authentication failed: %w", defaultTokenSourceErr)
+	defaultTokenSourceMu.Lock()
+	ts := defaultTokenSource
+	if ts == nil {
+		var err error
+		ts, err = google.DefaultTokenSource(oauthCtx, "https://www.googleapis.com/auth/cloud-platform")
+		if err != nil {
+			defaultTokenSourceMu.Unlock()
+			return "", fmt.Errorf("GCP authentication failed: %w", err)
+		}
+		defaultTokenSource = ts
 	}
-	token, err := defaultTokenSource.Token()
+	defaultTokenSourceMu.Unlock()
+
+	token, err := ts.Token()
 	if err != nil {
 		return "", fmt.Errorf("GCP OAuth2 token retrieval failed: %w", err)
 	}
@@ -377,7 +405,7 @@ func (g *GCPAdapter) CreateResource(ctx context.Context, req common.ResourceRequ
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("GCP API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode >= 400 && resp.StatusCode != 409 {
@@ -422,7 +450,7 @@ func (g *GCPAdapter) ReadResource(ctx context.Context, req common.ResourceReques
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("GCP Read API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 
 	if resp.StatusCode == http.StatusNotFound {
 		return common.ResourceResponse{}, fmt.Errorf("%w: GCP resource %s not found", common.ErrNotFound, req.ResourceName)
@@ -471,7 +499,7 @@ func (g *GCPAdapter) UpdateResource(ctx context.Context, req common.ResourceRequ
 	if err != nil {
 		return common.ResourceResponse{}, fmt.Errorf("GCP Update API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 	if resp.StatusCode >= 400 {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return common.ResourceResponse{}, fmt.Errorf("GCP API error (status %d) updating %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))
@@ -508,7 +536,7 @@ func (g *GCPAdapter) DeleteResource(ctx context.Context, req common.ResourceRequ
 	if err != nil {
 		return fmt.Errorf("GCP Delete API call failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer common.DrainAndClose(resp.Body)
 	if resp.StatusCode >= 400 && resp.StatusCode != http.StatusNotFound {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("GCP API error (status %d) deleting %s: %s", resp.StatusCode, req.ResourceName, common.SanitizeErrorBody(bodyBytes))

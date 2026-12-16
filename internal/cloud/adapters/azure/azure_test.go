@@ -70,3 +70,14 @@ func TestAzureAdapterMockLifecycle(t *testing.T) {
 		t.Fatalf("DeleteResource failed: %v", err)
 	}
 }
+
+func TestAzureTokenCacheKeyBindsClientSecret(t *testing.T) {
+	k1 := azureTokenCacheKey("tenant-1", "client-1", "secret-A")
+	k2 := azureTokenCacheKey("tenant-1", "client-1", "secret-B")
+	if k1 == k2 {
+		t.Errorf("expected distinct cache keys for different client secrets, both returned %q", k1)
+	}
+	if strings.Contains(k1, "secret-A") {
+		t.Errorf("expected cache key to hash clientSecret rather than store plaintext")
+	}
+}
