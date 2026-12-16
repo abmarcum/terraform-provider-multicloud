@@ -108,14 +108,15 @@ resource "multicloud_virtual_machine" "app_server" {
 
 ## 3. Pre-Apply Security & Cost Intelligence
 
-During `terraform plan`, the provider automatically executes pre-apply checks:
+During `Create` and `Update` lifecycles, the provider automatically executes pre-apply security and FinOps controls:
 
-1. **CIS Benchmarks Auditor (`security_auditor.go`)**: Warns if a storage bucket is unencrypted or if a virtual machine is publicly exposed to `0.0.0.0/0`.
-2. **Pre-Apply Monthly Cost Estimator (`cost_estimator.go`)**: Queries live public pricing APIs (Azure Retail REST API, AWS `AWS_PRICING_OFFER_URL`, GCP `GCP_BILLING_API_KEY`) with TTL caching and offline fallback resiliency to calculate monthly USD costs across all 70 resources.
-3. **Cost Optimization Advisor (`cost_optimizer.go`)**: Suggests Arm64-based AWS Graviton3 (`t4g.*`), GCP Ampere Altra (`t2a-standard-*`), and Azure Cobalt 100 (`Standard_D*ps_v6`) instances for 20-30% cost savings.
-4. **Secret Scanner (`secret_scanner.go`)**: Blocks hardcoded AWS secret keys, RSA private keys, and GCP service account JSON keys.
-5. **Custom OPA Rego Policies (`opa_engine.go`)**: Point `export OPA_POLICY_PATH=/path/to/policies.rego` to evaluate custom `deny[msg]` and `violation[msg]` rules during `terraform plan`.
-6. **OpenTelemetry Exporter (`telemetry.go`)**: Set `export OTEL_EXPORTER_OTLP_ENDPOINT=https://otel-collector:4318/v1/logs` to stream structured provision/read/update/delete events.
+1. **Built-In Policy Enforcement (`policy.go` & `security_auditor.go`)**: Enforces encryption-at-rest on `storage_bucket`, `block_volume`, `shared_filesystem`, and `backup_vault`; blocks public storage buckets and databases; enforces KMS key rotation; validates IPv4/IPv6 `cidr_block` notation on `virtual_network` and `subnet`; and flags CIS/SOC 2 violations.
+2. **Pre-Apply Monthly Cost Estimator (`cost_estimator.go`)**: Queries live public pricing APIs (Azure Retail REST API with OData SKU validation, AWS `AWS_PRICING_OFFER_URL` with SSRF URL validation, GCP `GCP_BILLING_API_KEY` sent via `X-Goog-Api-Key` header) with bounded TTL caching and offline fallback resiliency across all 70 resources.
+3. **Cost Optimization Advisor (`cost_optimizer.go`)**: Suggests Arm64-based AWS Graviton (`t4g.*`), GCP Tau ARM (`t2a-standard-*`), and Azure Ampere Altra (`Standard_D*ps_v5`) instances for ~20% monthly cost savings.
+4. **Recursive Secret Leak Scanner (`secret_scanner.go`)**: Blocks hardcoded AWS access/secret keys (`=` and JSON/YAML `:`), RSA/EC/DSA/OpenSSH/PKCS#8 private keys, GCP service account JSONs & API keys, Azure Storage `AccountKey`s, JWTs, GitHub PATs, and Slack tokens recursively across top-level attributes, inline code/policies (`user_data`, `code_content`, `config_value`, `definition`, `assume_role_policy`, `policy_json`, `schema_definition`), and nested maps/slices (`environment_variables`, `tags`, `extra_config`).
+5. **Custom OPA Rego Policies (`opa_engine.go`)**: Set `export OPA_POLICY_PATH=/path/to/policies.rego` to evaluate custom `deny[msg]` and `violation[msg]` rules pre-apply. Provider credentials and internal keys are automatically stripped from the OPA input document, and policy files must be regular files `<= 1 MiB`.
+6. **Reserved `extra_config` Guard**: Untrusted `extra_config` entries cannot override provider credentials (`aws_*`, `gcp_credentials`, `azure_*`), `mock_mode`, `provider_default_region`, or `_client_manager`.
+7. **OpenTelemetry Exporter (`telemetry.go`)**: Set `export OTEL_EXPORTER_OTLP_ENDPOINT=https://otel-collector:4318/v1/logs` to stream structured provision/read/update/delete events over an SSRF-protected, TLS 1.2+ pooled HTTP client.
 
 ---
 

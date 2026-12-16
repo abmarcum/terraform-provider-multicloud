@@ -7,7 +7,7 @@ Thank you for your interest in contributing to `terraform-provider-multicloud`! 
 ## 1. Local Development Setup
 
 ### Prerequisites
-- **Go 1.26+**
+- **Go 1.26.12+** (pinned in `go.mod` and synced across all CI workflows via `go-version-file`)
 - **Terraform CLI 1.8+**
 - **Git**
 
@@ -23,19 +23,24 @@ go build -o terraform-provider-multicloud .
 
 ---
 
-## 2. Running Unit & Benchmark Tests
+## 2. Running Unit, Security & Benchmark Tests
 
-All pull requests must pass 100% of automated unit tests and benchmarks:
+All pull requests must pass 100% of automated unit tests, race detection, `gosec`, and `govulncheck`:
 
 ```bash
-# Execute unit test suite
-go test -v ./...
+# Execute unit & acceptance test suite with race detector
+TF_ACC=1 go test -race -count=1 ./...
+
+# Run static analysis, SAST (gosec), and vulnerability scanning (govulncheck)
+go vet ./...
+go run github.com/securego/gosec/v2/cmd/gosec@latest ./...
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 # Execute fuzz testing
-go test -fuzz=FuzzSanitizeResourceName ./internal/cloud/... -fuzztime=10s
+go test -fuzz=FuzzSanitizeResourceName -fuzztime=10s ./internal/cloud/sanitizer/...
 
 # Execute benchmark profiling
-go test -bench=. ./internal/cloud/...
+go test -bench=. -benchmem ./internal/cloud/sanitizer/...
 ```
 
 ---
@@ -49,11 +54,11 @@ Scan Terraform state files (`.tfstate`) against live or mock cloud APIs to detec
 go run ./tools/cmd/drift-detector --state terraform.tfstate
 ```
 
-### 3.2 Resource Code Generator (`tools/cmd/gen-resources`)
-Generate standard resource struct boilerplate for new `multicloud_*` primitives:
+### 3.2 Resource Schema Validator (`tools/cmd/gen-resources`)
+Validate all registered `multicloud_*` resource metadata and mandatory schema attributes (`id`, `region`, `extra_config`):
 
 ```bash
-go run ./tools/cmd/gen-resources --name my_new_resource
+go run ./tools/cmd/gen-resources
 ```
 
 ### 3.3 Provider HCL & State Converter CLI (`tools/cmd/tf-migrate`)
@@ -74,7 +79,8 @@ go run ./tools/cmd/tui
 
 ## 4. Pull Request Standards
 
-1. **Test Coverage:** Ensure new resources or functions include unit tests (`*_test.go`).
-2. **Sensitive Attributes:** Mark secrets, passwords, and tokens as `Sensitive: true` in resource schemas.
-3. **Naming Sanitization:** Pass resource names through `sanitizer.SanitizeResourceName()`.
-4. **Documentation:** Update `docs/RESOURCES_REFERENCE.md` and run `go run ./tools/cmd/gen-docs`.
+1. **Test Coverage:** Ensure new resources or functions include unit tests (`*_test.go`) passing `go test -race ./...`.
+2. **Sensitive Attributes & Pre-Apply Forwarding:** Mark secrets, passwords, and tokens as `Sensitive: true` in resource schemas, and forward security-relevant fields (`encryption_enabled`, `cidr_block`, `environment_variables`, inline code/policies/definitions, `tags`) on both `Create` and `Update`.
+3. **Hardened Outbound HTTP:** Use `internal/cloud/httpclient.NewHardened` and `httpclient.DrainAndClose` for all outbound HTTP requests to enforce TLS 1.2+, SSRF/redirect guards, and keep-alive connection pooling.
+4. **Naming Sanitization:** Pass resource names through `sanitizer.SanitizeResourceName()` and cloud identifiers through `sanitizer.SanitizeCloudIdentifier()`.
+5. **Security Checks & Docs:** Ensure `gosec ./...` and `govulncheck ./...` pass cleanly, update `docs/RESOURCES_REFERENCE.md`, and run `go run ./tools/cmd/gen-docs`.

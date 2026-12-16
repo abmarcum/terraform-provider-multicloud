@@ -11,7 +11,7 @@ All unified `multicloud_*` resources share the following standard attributes:
 - `provider_type` (String, Required) - Target cloud provider (`'aws'`, `'gcp'`, or `'azure'`).
 - `region` (String, Optional) - Target placement region (e.g. `'us-west-2'`, `'us-central1'`, `'eastus'`).
 - `id` (String, Read-Only) - State resource identifier string (`<cloud>/<region>/<name>`).
-- `extra_config` (Map[String], Optional) - Cloud-specific escape-hatch key-value map passed through to upstream cloud SDKs.
+- `extra_config` (Map[String], Optional) - Cloud-specific escape-hatch key-value map passed through to upstream cloud SDKs. Reserved credential/internal keys (`aws_*`, `gcp_credentials`, `azure_*`, `mock_mode`, `_client_manager`) are ignored, and all non-reserved values are scanned pre-apply for hardcoded secret leaks on `Create` and `Update`.
 
 ---
 
@@ -91,7 +91,9 @@ Unified virtual private network.
 - **Azure Target:** `azurerm_virtual_network`
 - **Attributes:**
   - `network_name` (String, Required) - Network name.
-  - `cidr_block` (String, Optional) - Primary IPv4 CIDR range (e.g. `'10.0.0.0/16'`).
+  - `cidr_block` (String, Required) - Primary IPv4/IPv6 CIDR range (e.g. `'10.0.0.0/16'`), validated pre-apply on `Create` and `Update`.
+  - `dns_servers` (List[String], Optional) - Custom DNS server addresses.
+  - `tags` (Map[String], Optional) - Key-value tags.
 
 ### `multicloud_subnet`
 Unified subnetwork.
@@ -100,9 +102,9 @@ Unified subnetwork.
 - **Azure Target:** `azurerm_subnet`
 - **Attributes:**
   - `subnet_name` (String, Required) - Subnet name.
-  - `vpc_id` (String, Optional) - Parent Virtual Network ID.
-  - `cidr_block` (String, Optional) - Subnet IPv4 CIDR range.
-  - `availability_zone` (String, Optional) - AZ placement.
+  - `network_id` (String, Required) - Parent Virtual Network ID.
+  - `cidr_block` (String, Required) - Subnet IPv4/IPv6 CIDR range, validated pre-apply on `Create` and `Update`.
+  - `private_ip_google_access` (Bool, Optional) - Enable Private Google Access on GCP subnets.
 
 ### `multicloud_static_ip`
 Unified static elastic IP address.

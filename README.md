@@ -1,7 +1,7 @@
 # Multi-Cloud Terraform Provider (`terraform-provider-multicloud`)
 
 [![Terraform Provider](https://img.shields.io/badge/Terraform-Plugin%20Framework-purple.svg)](https://developer.hashicorp.com/terraform/plugin/framework)
-[![Go Version](https://img.shields.io/badge/Go-1.26-blue.svg)](https://golang.org)
+[![Go Version](https://img.shields.io/badge/Go-1.26.12+-blue.svg)](https://golang.org)
 [![Tests Status](https://img.shields.io/badge/Tests-100%25%20PASSING-brightgreen.svg)](#building-and-testing)
 [![Cloud Support](https://img.shields.io/badge/Clouds-AWS%20|%20GCP%20|%20Azure-orange.svg)](#complete-resource-mapping-matrix)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -38,16 +38,17 @@ Managing multi-cloud infrastructure traditionally requires writing and maintaini
 - **HCL & State Migration Converter (`tools/cmd/tf-migrate`):** Automated migration tool converting legacy AWS (`aws_*`), GCP (`google_*`), and Azure (`azurerm_*`) `.tf` files into unified `multicloud_*` HCL manifests, extracting `extra_config` properties and generating `terraform state mv` scripts to preserve active cloud state without infrastructure destruction.
 - **100% Test Suite Package Coverage:** Every package in the repository (`internal/cloud/*`, `internal/provider`, `internal/resources`, `tools/cmd/*`) contains unit test suites verified with `go test -v ./...`.
 - **Modularized Domain Subpackages (`internal/cloud/`):** Clean separation of concerns into domain subpackages:
-  - `internal/cloud/resiliency`: Exponential backoff and retry middleware.
-  - `internal/cloud/security`: CIS security auditor, OPA Rego engine, credential leak scanner, and KMS verifier.
-  - `internal/cloud/pricing`: Pre-apply monthly cost estimator with live API feeds and cost optimizer.
-  - `internal/cloud/telemetry`: OpenTelemetry event exporter, state memoization cache, and concurrent evaluator.
-  - `internal/cloud/sanitizer`: Cloud-agnostic resource name sanitizer engine.
-  - `internal/cloud/adapters`: Unified `CloudAdapter` interface and driver abstractions.
-- **Native Go Fuzz Testing Suite (`sanitizer_fuzz_test.go`):** Native Go 1.18+ fuzz testing (`FuzzSanitizeResourceName`, `FuzzScanForSecretLeaks`).
-- **Performance Profiling Benchmarks (`performance_bench_test.go`):** Benchmark suite (`go test -bench=.`) measuring execution latency (`ns/op`) and heap allocations across price lookups and memoization caches.
-- **Code Coverage Quality Gate Exporter (`tools/cmd/gen-coverage`):** Exporter tool compiling code coverage dashboards and enforcing a 90%+ code coverage quality gate.
-- **Pre-Apply Credential & Secret Leak Scanner (`secret_scanner.go`):** Built-in entropy and pattern scanner detecting AWS secret keys, RSA private keys, GCP service account JSONs, and JWT tokens pre-apply during `terraform plan`.
+  - `internal/cloud/httpclient`: Shared hardened HTTP client (TLS 1.2+, SSRF-safe URL & redirect validation, cross-host auth header stripping, and bounded keep-alive body draining).
+  - `internal/cloud/resiliency`: Exponential backoff with lock-free jitter (`math/rand/v2`), context timeouts, and sensitive error redaction preserving `errors.Is` sentinel matching.
+  - `internal/cloud/security`: CIS security auditor, OPA Rego engine (with cached file/AST compilation and credential-filtered input), recursive credential leak scanner, policy validator, and KMS verifier.
+  - `internal/cloud/pricing`: Pre-apply monthly cost estimator with live API feeds (bounded TTL cache, OData SKU validation, header-based GCP API key auth) and Arm64 cost optimizer.
+  - `internal/cloud/telemetry`: OpenTelemetry OTLP exporter (ring buffer + SSRF-safe transport), bounded TTL cache engine, and fixed worker-pool concurrent evaluator.
+  - `internal/cloud/sanitizer`: Cloud-agnostic resource name sanitizer, URL identifier sanitizer, and ASCII/C1/bidi control character stripper.
+  - `internal/cloud/adapters`: Unified `CloudAdapter` interface, pre-apply enforcement pipeline, and AWS/GCP/Azure drivers.
+- **Native Go Fuzz Testing Suite (`sanitizer_fuzz_test.go`):** Native Go fuzz testing (`FuzzSanitizeResourceName`, `FuzzScanForSecretLeaks`) verifying non-empty output and path-traversal invariants (`..`, `/`, `\`).
+- **Performance Profiling Benchmarks (`performance_bench_test.go`):** Benchmark suite (`go test -bench=.`) measuring execution latency (`ns/op`) and heap allocations across sanitization, price lookups, and memoization caches.
+- **Code Coverage Quality Gate Exporter (`tools/cmd/gen-coverage`):** Exporter tool compiling code coverage dashboards and verifying the coverage quality gate.
+- **Pre-Apply Credential & Secret Leak Scanner (`secret_scanner.go`):** Built-in scanner detecting AWS access/secret keys (`=` and JSON/YAML `:`), RSA/EC/DSA/OpenSSH/PKCS#8 private keys, GCP service account JSONs & API keys, Azure Storage `AccountKey`s, JWTs, GitHub PATs, and Slack tokens recursively across nested maps/slices (`environment_variables`, `tags`, `extra_config`) and inline code/policy attributes on both `Create` and `Update`.
 - **KMS Customer-Managed Key (CMK) Compliance Verifier (`kms_verifier.go`):** Verifies customer-managed KMS key usage and 90-day automated key rotation settings across AWS KMS, GCP KMS, and Azure Key Vault.
 - **Automated SAST & Vulnerability Scan Workflow (`.github/workflows/security.yml`):** Runs `gosec` static code security analysis and `govulncheck` dependency vulnerability checks in GitHub Actions CI.
 - **Supply Chain Security & SBOM Generator (`tools/cmd/gen-sbom`):** Exports SPDX / CycloneDX formatted Software Bill of Materials (SBOM) JSON to satisfy FedRAMP and SOC 2 supply chain auditing requirements.
@@ -92,9 +93,11 @@ Managing multi-cloud infrastructure traditionally requires writing and maintaini
 
 ## Security Architecture & Transport Hardening
 
-- **Transport Layer Security (TLS 1.2+)**: All outbound REST calls to cloud management endpoints enforce a minimum TLS 1.2 protocol requirement on a custom `http.Transport`.
-- **REST Parameter Sanitization**: All resource names, project identifiers, and region paths are escaped via `url.PathEscape` and `url.QueryEscape` to prevent REST injection attacks.
-- **Sanitized Diagnostics**: HTTP status error response bodies are sanitized and truncated before returning to Terraform diagnostics to avoid leaking credentials or sensitive tokens into logs.
+- **Hardened HTTP Transport & SSRF Defense (`internal/cloud/httpclient`)**: All outbound calls (cloud adapters, OTLP telemetry, and live pricing APIs) share a TLS 1.2+ pooled transport with `CheckRedirect` enforcement, cross-host sensitive header stripping (`Authorization`, `X-Api-Key`, `X-Goog-Api-Key`), bounded keep-alive response body draining (`DrainAndClose`), and `netip`-based SSRF blocking (link-local IPv4/IPv6, IPv4-mapped IPv6, cloud metadata endpoints, unspecified IPs, and URL userinfo smuggling).
+- **Pre-Apply Policy & OPA Isolation**: Built-in policies enforce encryption-at-rest (`storage_bucket`, `block_volume`, `shared_filesystem`, `backup_vault`), block public storage/databases, enforce KMS rotation, and validate CIDR blocks (`virtual_network`, `subnet`) on both `Create` and `Update`. Provider credentials and internal keys are stripped before OPA Rego evaluation, and `OPA_POLICY_PATH` enforces regular-file and 1 MiB size bounds.
+- **Credential & Auth Hardening**: Azure OAuth token cache keys bind to `SHA-256(client_secret)` with bounded eviction; GCP service account `token_uri` values are strictly parsed via `url.Parse` and cached token sources run on long-lived contexts; AWS SDK clients reuse cached `*s3.Client` instances with the hardened HTTP client; GCP Billing API keys are transmitted via `X-Goog-Api-Key` headers instead of URL query strings.
+- **REST Parameter, Path & Terminal Sanitization**: Resource names and cloud identifiers are escaped via `url.PathEscape`/`url.QueryEscape` and stripped of path-traversal sequences (`..`, `/`, `\`) before and after character filtering; CLI/TUI output strips ASCII/C1 control characters and Unicode bidirectional override runes (`StripControlChars`); Azure pricing SKU queries are validated against OData filter injection.
+- **Sanitized Diagnostics with Sentinel Preservation**: HTTP error bodies and retried errors redact bearer tokens, AWS SigV4 signatures, AWS access key IDs, GitHub PATs, PEM private keys, and secret parameters while preserving `errors.Is` sentinel matching (such as `ErrNotFound`).
 
 ---
 
@@ -103,12 +106,19 @@ Managing multi-cloud infrastructure traditionally requires writing and maintaini
 The provider executes as an out-of-process gRPC plugin managed by the Terraform CLI. It translates unified Terraform state operations into native cloud API calls via modular driver subpackages under `internal/cloud/adapters/`:
 
 ```text
-internal/cloud/adapters/
-├── adapter_interface.go  # Facade interface & provider dispatchers
-├── common/               # Shared models & hardened TLS HTTP transport
-├── gcp/                  # GCP REST API driver & ADC auth
-├── aws/                  # AWS SDK v2 & REST driver
-└── azure/                # Azure ARM template driver
+internal/cloud/
+├── httpclient/             # Shared TLS 1.2+ HTTP client, SSRF/redirect guards, body draining
+├── adapters/
+│   ├── adapter_interface.go # Facade interface, pre-apply policy/OPA/secret gates & dispatchers
+│   ├── common/              # Shared models, credential key guards & transport delegates
+│   ├── gcp/                 # GCP REST API driver & cached OAuth2 TokenSource
+│   ├── aws/                 # AWS SDK v2 (cached S3 client) & SigV4 REST driver
+│   └── azure/               # Azure ARM REST driver & secret-bound token cache
+├── pricing/                 # Live pricing feeds (bounded TTL cache) & Arm64 optimizer
+├── resiliency/              # Retry middleware (lock-free jitter) & log redaction
+├── sanitizer/               # Name, identifier & terminal control/bidi sanitizers
+├── security/                # CIS auditor, OPA Rego engine, secret scanner & KMS verifier
+└── telemetry/               # OTLP exporter, bounded cache engine & worker-pool evaluator
 ```
 
 ```mermaid
@@ -395,13 +405,21 @@ go run ./tools/cmd/tui
 go build -o terraform-provider-multicloud .
 ```
 
-### Run Unit & Benchmark Tests
+### Run Unit, Acceptance, Security & Benchmark Tests
 ```bash
-# Execute full unit test suite across all packages (100% PASS)
-go test -v ./...
+# Execute full unit & acceptance test suite with race detector
+TF_ACC=1 go test -race -count=1 ./...
+
+# Execute static analysis and security scans
+go vet ./...
+go run github.com/securego/gosec/v2/cmd/gosec@latest ./...
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+# Execute sanitizer fuzz testing
+go test -fuzz=FuzzSanitizeResourceName -fuzztime=10s ./internal/cloud/sanitizer/...
 
 # Execute performance benchmarks
-go test -bench=. ./internal/cloud/sanitizer/...
+go test -bench=. -benchmem ./internal/cloud/sanitizer/...
 ```
 
 ---
