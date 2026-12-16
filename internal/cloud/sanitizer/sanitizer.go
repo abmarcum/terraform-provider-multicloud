@@ -57,8 +57,15 @@ func SanitizeResourceName(rawName string, providerType string, resourceType stri
 	case strings.EqualFold(providerType, "aws") && isStorage:
 		// AWS S3 Bucket: 3-63 chars, lowercase alphanumeric, dots, hyphens
 		name = filterASCII(name, true, true, true, true)
+		for strings.Contains(name, "..") {
+			name = strings.ReplaceAll(name, "..", "")
+		}
+		name = strings.Trim(name, ".-_")
 		if len(name) > 63 {
-			name = name[:63]
+			name = strings.TrimRight(name[:63], ".-_")
+		}
+		if len(name) == 0 {
+			return "multicloud-s3"
 		}
 		if len(name) < 3 {
 			name = name + "-s3"
@@ -68,8 +75,12 @@ func SanitizeResourceName(rawName string, providerType string, resourceType stri
 	case strings.EqualFold(providerType, "gcp") && isStorage:
 		// GCP GCS Bucket: 3-63 chars, lowercase alphanumeric, underscores, hyphens
 		name = filterASCII(name, true, false, true, true)
+		name = strings.Trim(name, "-_")
 		if len(name) > 63 {
-			name = name[:63]
+			name = strings.TrimRight(name[:63], "-_")
+		}
+		if len(name) == 0 {
+			return "multicloud-gcs"
 		}
 		if len(name) < 3 {
 			name = name + "-gcs"
@@ -78,6 +89,9 @@ func SanitizeResourceName(rawName string, providerType string, resourceType stri
 	}
 
 	name = filterASCII(name, false, true, true, true)
+	for strings.Contains(name, "..") {
+		name = strings.ReplaceAll(name, "..", "")
+	}
 	name = strings.Trim(name, ".-_")
 	if name == "" {
 		return "multicloud-resource"
@@ -126,21 +140,29 @@ func SanitizeCloudIdentifier(raw string, fallback string) string {
 	return cleaned
 }
 
-// StripControlChars removes ASCII control characters and ANSI escape sequences from untrusted strings
-// before rendering them in CLI or TUI output.
+func isUnsafeDisplayRune(r rune) bool {
+	if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+		return true
+	}
+	// Block Unicode bidirectional override and isolate controls (Trojan Source / terminal spoofing)
+	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
+}
+
+// StripControlChars removes ASCII/C1 control characters and Unicode bidi override characters
+// from untrusted strings before rendering them in CLI or TUI output.
 func StripControlChars(s string) string {
-	hasControl := false
+	hasUnsafe := false
 	for i := 0; i < len(s); i++ {
-		if s[i] < 0x20 || s[i] == 0x7f {
-			hasControl = true
+		if s[i] < 0x20 || s[i] >= 0x7f {
+			hasUnsafe = true
 			break
 		}
 	}
-	if !hasControl {
+	if !hasUnsafe {
 		return s
 	}
 	return strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if isUnsafeDisplayRune(r) {
 			return -1
 		}
 		return r

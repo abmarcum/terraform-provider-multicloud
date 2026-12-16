@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var _ common.ClientConfigProvider = &ClientManager{}
@@ -19,7 +20,7 @@ type ClientManager struct {
 	awsConfig         *aws.Config
 	gcpConfig         *GCPClientConfig
 	azureConfig       *AzureClientConfig
-	awsInitOnce       sync.Once
+	awsMu             sync.Mutex
 	gcpInitOnce       sync.Once
 	azureInitOnce     sync.Once
 	defaultAttrsCache sync.Map
@@ -66,9 +67,13 @@ func (cm *ClientManager) computeStaticDefaultAttrs(pType string) map[string]inte
 		if len(elems) > 0 {
 			tagMap := make(map[string]string, len(elems))
 			for k, v := range elems {
-				tagMap[k] = strings.Trim(v.String(), "\"")
+				if strVal, ok := v.(types.String); ok && !strVal.IsNull() && !strVal.IsUnknown() {
+					tagMap[k] = strVal.ValueString()
+				}
 			}
-			base["default_tags"] = tagMap
+			if len(tagMap) > 0 {
+				base["default_tags"] = tagMap
+			}
 		}
 	}
 
@@ -124,6 +129,21 @@ func (cm *ClientManager) computeStaticDefaultAttrs(pType string) map[string]inte
 	return base
 }
 
+// DefaultRegion returns the configured provider-level default region without allocating an attribute map.
+func (cm *ClientManager) DefaultRegion(providerType string) string {
+	switch strings.ToLower(strings.TrimSpace(providerType)) {
+	case "aws":
+		if cm.model.AWS != nil && !cm.model.AWS.Region.IsNull() && !cm.model.AWS.Region.IsUnknown() {
+			return cm.model.AWS.Region.ValueString()
+		}
+	case "gcp":
+		if cm.model.GCP != nil && !cm.model.GCP.Region.IsNull() && !cm.model.GCP.Region.IsUnknown() {
+			return cm.model.GCP.Region.ValueString()
+		}
+	}
+	return ""
+}
+
 // DefaultAttrs returns provider-scoped credentials, default regions, and mock mode settings for adapter requests
 func (cm *ClientManager) DefaultAttrs(providerType string) map[string]interface{} {
 	pType := strings.ToLower(strings.TrimSpace(providerType))
@@ -131,6 +151,16 @@ func (cm *ClientManager) DefaultAttrs(providerType string) map[string]interface{
 
 	attrs := make(map[string]interface{}, len(base)+1)
 	for k, v := range base {
+		if k == "default_tags" {
+			if tags, ok := v.(map[string]string); ok {
+				cloned := make(map[string]string, len(tags))
+				for tk, tv := range tags {
+					cloned[tk] = tv
+				}
+				attrs[k] = cloned
+				continue
+			}
+		}
 		attrs[k] = v
 	}
 	if cm.IsMockMode() {
@@ -139,40 +169,45 @@ func (cm *ClientManager) DefaultAttrs(providerType string) map[string]interface{
 	return attrs
 }
 
-// GetAWSConfig lazily initializes and returns the AWS SDK v2 Config
+// GetAWSConfig lazily initializes and returns the AWS SDK v2 Config.
+// Transient initialization errors are not latched so subsequent calls can retry.
 func (cm *ClientManager) GetAWSConfig(ctx context.Context) (*aws.Config, error) {
-	var err error
-	cm.awsInitOnce.Do(func() {
-		awsRegion := "us-east-1"
-		if cm.model.AWS != nil && !cm.model.AWS.Region.IsNull() && !cm.model.AWS.Region.IsUnknown() && cm.model.AWS.Region.ValueString() != "" {
-			awsRegion = cm.model.AWS.Region.ValueString()
-		}
+	cm.awsMu.Lock()
+	defer cm.awsMu.Unlock()
 
-		opts := []func(*config.LoadOptions) error{
-			config.WithRegion(awsRegion),
-		}
-		if cm.model.AWS != nil {
-			if !cm.model.AWS.Profile.IsNull() && !cm.model.AWS.Profile.IsUnknown() && cm.model.AWS.Profile.ValueString() != "" {
-				opts = append(opts, config.WithSharedConfigProfile(cm.model.AWS.Profile.ValueString()))
-			}
-			if !cm.model.AWS.AccessKey.IsNull() && !cm.model.AWS.AccessKey.IsUnknown() && cm.model.AWS.AccessKey.ValueString() != "" &&
-				!cm.model.AWS.SecretKey.IsNull() && !cm.model.AWS.SecretKey.IsUnknown() && cm.model.AWS.SecretKey.ValueString() != "" {
-				opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(
-					cm.model.AWS.AccessKey.ValueString(),
-					cm.model.AWS.SecretKey.ValueString(),
-					"",
-				)))
-			}
-		}
+	if cm.awsConfig != nil {
+		return cm.awsConfig, nil
+	}
 
-		cfg, loadErr := config.LoadDefaultConfig(ctx, opts...)
-		err = loadErr
-		if err == nil {
-			cm.awsConfig = &cfg
-		}
-	})
+	awsRegion := "us-east-1"
+	if cm.model.AWS != nil && !cm.model.AWS.Region.IsNull() && !cm.model.AWS.Region.IsUnknown() && cm.model.AWS.Region.ValueString() != "" {
+		awsRegion = cm.model.AWS.Region.ValueString()
+	}
 
-	return cm.awsConfig, err
+	opts := []func(*config.LoadOptions) error{
+		config.WithRegion(awsRegion),
+		config.WithHTTPClient(common.HTTPClient),
+	}
+	if cm.model.AWS != nil {
+		if !cm.model.AWS.Profile.IsNull() && !cm.model.AWS.Profile.IsUnknown() && cm.model.AWS.Profile.ValueString() != "" {
+			opts = append(opts, config.WithSharedConfigProfile(cm.model.AWS.Profile.ValueString()))
+		}
+		if !cm.model.AWS.AccessKey.IsNull() && !cm.model.AWS.AccessKey.IsUnknown() && cm.model.AWS.AccessKey.ValueString() != "" &&
+			!cm.model.AWS.SecretKey.IsNull() && !cm.model.AWS.SecretKey.IsUnknown() && cm.model.AWS.SecretKey.ValueString() != "" {
+			opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(
+				cm.model.AWS.AccessKey.ValueString(),
+				cm.model.AWS.SecretKey.ValueString(),
+				"",
+			)))
+		}
+	}
+
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return nil, err
+	}
+	cm.awsConfig = &cfg
+	return cm.awsConfig, nil
 }
 
 // GetGCPConfig lazily initializes and returns the GCP client settings

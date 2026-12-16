@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -74,5 +75,44 @@ func TestNewClientManagerAzureConfig(t *testing.T) {
 	}
 	if cfg.SubscriptionID != "12345678-1234-1234-1234-123456789012" {
 		t.Errorf("expected Azure subscription ID '12345678-1234-1234-1234-123456789012', got '%s'", cfg.SubscriptionID)
+	}
+}
+
+func TestClientManagerDefaultAttrsClonesTagsAndDefaultRegion(t *testing.T) {
+	tagsMap, diags := types.MapValue(types.StringType, map[string]attr.Value{
+		"env":   types.StringValue("prod"),
+		"empty": types.StringNull(),
+	})
+	if diags.HasError() {
+		t.Fatalf("failed to build default_tags map: %v", diags)
+	}
+
+	cm, err := NewClientManager(context.Background(), ProviderModel{
+		AWS:         &AWSConfigModel{Region: types.StringValue("eu-west-1")},
+		DefaultTags: tagsMap,
+	})
+	if err != nil {
+		t.Fatalf("NewClientManager failed: %v", err)
+	}
+
+	if got := cm.DefaultRegion("aws"); got != "eu-west-1" {
+		t.Errorf("expected DefaultRegion(aws) = eu-west-1, got %q", got)
+	}
+
+	attrs1 := cm.DefaultAttrs("aws")
+	tags1, ok := attrs1["default_tags"].(map[string]string)
+	if !ok || tags1["env"] != "prod" {
+		t.Fatalf("expected default_tags with env=prod, got %v", attrs1["default_tags"])
+	}
+	if _, hasNull := tags1["empty"]; hasNull {
+		t.Errorf("expected null tag entry to be omitted, got %v", tags1)
+	}
+	// Mutating returned tags map must not corrupt subsequent DefaultAttrs calls
+	tags1["env"] = "mutated"
+
+	attrs2 := cm.DefaultAttrs("aws")
+	tags2 := attrs2["default_tags"].(map[string]string)
+	if tags2["env"] != "prod" {
+		t.Errorf("expected DefaultAttrs to return an isolated copy of default_tags, got %q", tags2["env"])
 	}
 }
