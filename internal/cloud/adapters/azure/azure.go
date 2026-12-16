@@ -272,6 +272,58 @@ func getAzureARMResourcePath(resType string, escName string) (string, string) {
 		return fmt.Sprintf("Microsoft.Consumption/budgets/%s", escName), "2023-05-01"
 	case "service_mesh":
 		return fmt.Sprintf("Microsoft.ContainerService/fleets/%s", escName), "2023-10-15"
+	case "iam_policy_binding":
+		return fmt.Sprintf("Microsoft.Authorization/roleAssignments/%s", escName), "2022-04-01"
+	case "audit_trail":
+		return fmt.Sprintf("Microsoft.Insights/diagnosticSettings/%s", escName), "2021-05-01-preview"
+	case "ddos_protection":
+		return fmt.Sprintf("Microsoft.Network/ddosProtectionPlans/%s", escName), "2023-05-01"
+	case "private_ca":
+		return fmt.Sprintf("Microsoft.KeyVault/managedHSMs/%s", escName), "2023-02-01"
+	case "org_policy":
+		return fmt.Sprintf("Microsoft.Authorization/policyAssignments/%s", escName), "2022-06-01"
+	case "kubernetes_node_pool":
+		return fmt.Sprintf("Microsoft.ContainerService/managedClusters/default/agentPools/%s", escName), "2023-08-01"
+	case "gpu_cluster":
+		return fmt.Sprintf("Microsoft.Compute/virtualMachineScaleSets/%s", escName), "2023-09-01"
+	case "vm_image":
+		return fmt.Sprintf("Microsoft.Compute/galleries/default/images/%s", escName), "2023-07-03"
+	case "cron_job":
+		return fmt.Sprintf("Microsoft.App/jobs/%s", escName), "2023-05-01"
+	case "spot_pool":
+		return fmt.Sprintf("Microsoft.Compute/virtualMachineScaleSets/%s", escName), "2023-09-01"
+	case "direct_connect":
+		return fmt.Sprintf("Microsoft.Network/expressRouteCircuits/%s", escName), "2023-05-01"
+	case "flow_log":
+		return fmt.Sprintf("Microsoft.Network/networkWatchers/default/flowLogs/%s", escName), "2023-05-01"
+	case "network_firewall":
+		return fmt.Sprintf("Microsoft.Network/azureFirewalls/%s", escName), "2023-05-01"
+	case "private_service":
+		return fmt.Sprintf("Microsoft.Network/privateLinkServices/%s", escName), "2023-05-01"
+	case "ingress_certificate_map":
+		return fmt.Sprintf("Microsoft.Cdn/profiles/default/secrets/%s", escName), "2023-05-01"
+	case "db_read_replica":
+		return fmt.Sprintf("Microsoft.DBforPostgreSQL/flexibleServers/%s", escName), "2022-12-01"
+	case "graph_database":
+		return fmt.Sprintf("Microsoft.DocumentDB/databaseAccounts/%s", escName), "2023-04-15"
+	case "timeseries_db":
+		return fmt.Sprintf("Microsoft.Kusto/clusters/%s", escName), "2023-08-15"
+	case "storage_lifecycle_policy":
+		return fmt.Sprintf("Microsoft.Storage/storageAccounts/%s/managementPolicies/default", escName), "2023-01-01"
+	case "backup_plan":
+		return fmt.Sprintf("Microsoft.DataProtection/backupVaults/default/backupPolicies/%s", escName), "2023-05-01"
+	case "data_catalog":
+		return fmt.Sprintf("Microsoft.Purview/accounts/%s", escName), "2021-12-01"
+	case "email_service":
+		return fmt.Sprintf("Microsoft.Communication/emailServices/%s", escName), "2023-04-01"
+	case "notification_channel":
+		return fmt.Sprintf("Microsoft.Insights/actionGroups/%s", escName), "2023-01-01"
+	case "synthetic_canary":
+		return fmt.Sprintf("Microsoft.Insights/webtests/%s", escName), "2022-06-15"
+	case "ai_guardrail":
+		return fmt.Sprintf("Microsoft.CognitiveServices/accounts/%s", escName), "2023-05-01"
+	case "model_registry":
+		return fmt.Sprintf("Microsoft.MachineLearningServices/registries/%s", escName), "2023-04-01"
 	default:
 		return fmt.Sprintf("Microsoft.Compute/virtualMachines/%s", escName), "2023-09-01"
 	}

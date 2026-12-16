@@ -310,6 +310,84 @@ func getGCPServiceEndpoint(project string, region string, resType string, name s
 	case "service_mesh":
 		endpoint = fmt.Sprintf("https://networkservices.googleapis.com/v1/projects/%s/locations/global/meshes?meshId=%s", escProject, escQueryName)
 		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "iam_policy_binding":
+		endpoint = fmt.Sprintf("https://cloudresourcemanager.googleapis.com/v1/projects/%s:setIamPolicy", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"policy": map[string]interface{}{"bindings": []map[string]string{{"role": name}}}})
+	case "audit_trail":
+		endpoint = fmt.Sprintf("https://logging.googleapis.com/v2/projects/%s/sinks", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "ddos_protection":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/global/securityPolicies", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "adaptiveProtectionConfig": map[string]interface{}{"layer7DdosDefenseConfig": map[string]bool{"enable": true}}})
+	case "private_ca":
+		endpoint = fmt.Sprintf("https://privateca.googleapis.com/v1/projects/%s/locations/%s/caPools/default/certificateAuthorities?certificateAuthorityId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"type": "SUBORDINATE"})
+	case "org_policy":
+		endpoint = fmt.Sprintf("https://orgpolicy.googleapis.com/v2/projects/%s/policies", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": fmt.Sprintf("projects/%s/policies/%s", cleanProj, name)})
+	case "kubernetes_node_pool":
+		endpoint = fmt.Sprintf("https://container.googleapis.com/v1/projects/%s/locations/%s/clusters/default/nodePools", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"nodePool": map[string]interface{}{"name": name, "initialNodeCount": 2}})
+	case "gpu_cluster":
+		endpoint = fmt.Sprintf("https://container.googleapis.com/v1/projects/%s/locations/%s/clusters/default/nodePools", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"nodePool": map[string]interface{}{"name": name, "config": map[string]string{"machineType": "a2-highgpu-1g"}}})
+	case "vm_image":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/global/images", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "cron_job":
+		endpoint = fmt.Sprintf("https://cloudscheduler.googleapis.com/v1/projects/%s/locations/%s/jobs", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": fmt.Sprintf("projects/%s/locations/%s/jobs/%s", cleanProj, cleanReg, name)})
+	case "spot_pool":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/zones/%s-a/instanceGroupManagers", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "targetSize": 2})
+	case "direct_connect":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/regions/%s/interconnectAttachments", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "flow_log":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/regions/%s/subnetworks/%s", escProject, escRegion, escName)
+		payload, _ = json.Marshal(map[string]interface{}{"enableFlowLogs": true})
+	case "network_firewall":
+		endpoint = fmt.Sprintf("https://networksecurity.googleapis.com/v1/projects/%s/locations/%s/firewallEndpoints?firewallEndpointId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "private_service":
+		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/regions/%s/serviceAttachments", escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "connectionPreference": "ACCEPT_MANUAL"})
+	case "ingress_certificate_map":
+		endpoint = fmt.Sprintf("https://certificatemanager.googleapis.com/v1/projects/%s/locations/global/certificateMaps?certificateMapId=%s", escProject, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "db_read_replica":
+		endpoint = fmt.Sprintf("https://sqladmin.googleapis.com/v1/projects/%s/instances", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name, "region": region, "instanceType": "READ_REPLICA_INSTANCE"})
+	case "graph_database":
+		endpoint = fmt.Sprintf("https://spanner.googleapis.com/v1/projects/%s/instances/default/databases", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"createStatement": fmt.Sprintf("CREATE DATABASE `%s`", name)})
+	case "timeseries_db":
+		endpoint = fmt.Sprintf("https://bigtableadmin.googleapis.com/v2/projects/%s/instances", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"instanceId": name})
+	case "storage_lifecycle_policy":
+		endpoint = fmt.Sprintf("https://storage.googleapis.com/storage/v1/b/%s", escName)
+		payload, _ = json.Marshal(map[string]interface{}{"lifecycle": map[string]interface{}{"rule": []map[string]interface{}{}}})
+	case "backup_plan":
+		endpoint = fmt.Sprintf("https://backupdr.googleapis.com/v1/projects/%s/locations/%s/backupPlans?backupPlanId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "data_catalog":
+		endpoint = fmt.Sprintf("https://dataplex.googleapis.com/v1/projects/%s/locations/%s/lakes?lakeId=%s", escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"displayName": name})
+	case "email_service":
+		endpoint = fmt.Sprintf("https://pubsub.googleapis.com/v1/projects/%s/topics/%s", escProject, escName)
+		payload, _ = json.Marshal(map[string]interface{}{"labels": map[string]string{"channel": "email"}})
+	case "notification_channel":
+		endpoint = fmt.Sprintf("https://monitoring.googleapis.com/v3/projects/%s/notificationChannels", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"displayName": name, "type": "email"})
+	case "synthetic_canary":
+		endpoint = fmt.Sprintf("https://monitoring.googleapis.com/v3/projects/%s/uptimeCheckConfigs", escProject)
+		payload, _ = json.Marshal(map[string]interface{}{"displayName": name})
+	case "ai_guardrail":
+		endpoint = fmt.Sprintf("https://modelarmor.%s.rep.googleapis.com/v1/projects/%s/locations/%s/templates?templateId=%s", escRegion, escProject, escRegion, escQueryName)
+		payload, _ = json.Marshal(map[string]interface{}{"name": name})
+	case "model_registry":
+		endpoint = fmt.Sprintf("https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/models:upload", escRegion, escProject, escRegion)
+		payload, _ = json.Marshal(map[string]interface{}{"model": map[string]string{"displayName": name}})
 	default:
 		endpoint = fmt.Sprintf("https://compute.googleapis.com/compute/v1/projects/%s/zones/%s-a/instances", escProject, escRegion)
 		payload, _ = json.Marshal(map[string]interface{}{"name": name})

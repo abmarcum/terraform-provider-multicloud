@@ -378,7 +378,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			}
 		}
 
-	case "db_instance":
+	case "db_instance", "db_read_replica":
 		switch p {
 		case "aws":
 			return 45.00 // db.t3.medium
@@ -398,7 +398,27 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 0.00 // AKS free tier control plane
 		}
 
-	case "storage_bucket", "storage_inventory_report", "storage_transfer_job", "data_sync":
+	case "kubernetes_node_pool", "spot_pool":
+		switch p {
+		case "aws":
+			return 60.80
+		case "gcp":
+			return 59.60
+		case "azure":
+			return 60.20
+		}
+
+	case "gpu_cluster":
+		switch p {
+		case "aws":
+			return 1850.00
+		case "gcp":
+			return 1780.00
+		case "azure":
+			return 1820.00
+		}
+
+	case "storage_bucket", "storage_inventory_report", "storage_transfer_job", "data_sync", "vm_image", "audit_trail", "flow_log":
 		switch p {
 		case "aws":
 			return 2.30 // S3 Standard 100GB baseline
@@ -408,7 +428,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 1.84 // Azure Blob Hot 100GB baseline
 		}
 
-	case "block_volume", "backup_vault":
+	case "block_volume", "backup_vault", "backup_plan":
 		switch p {
 		case "aws":
 			return 8.00 // EBS gp3 100GB baseline
@@ -428,7 +448,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 25.00 // Azure Files 100GB baseline
 		}
 
-	case "load_balancer", "nat_gateway", "vpn_gateway", "transit_gateway", "global_anycast_ip", "service_mesh":
+	case "load_balancer", "nat_gateway", "vpn_gateway", "transit_gateway", "global_anycast_ip", "service_mesh", "private_service":
 		switch p {
 		case "aws":
 			return 22.50
@@ -438,7 +458,27 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 21.90
 		}
 
-	case "cache_cluster", "search_index", "streaming_cluster", "vector_index":
+	case "network_firewall", "direct_connect", "private_ca":
+		switch p {
+		case "aws":
+			return 290.00
+		case "gcp":
+			return 275.00
+		case "azure":
+			return 285.00
+		}
+
+	case "ddos_protection":
+		switch p {
+		case "aws":
+			return 3000.00 // AWS Shield Advanced
+		case "gcp":
+			return 2900.00 // Cloud Armor Managed Protection Plus
+		case "azure":
+			return 2944.00 // Azure DDoS Network Protection
+		}
+
+	case "cache_cluster", "search_index", "streaming_cluster", "vector_index", "graph_database", "timeseries_db", "data_catalog", "model_registry":
 		switch p {
 		case "aws":
 			return 35.00
@@ -458,7 +498,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 175.00
 		}
 
-	case "workflow", "distributed_tracing":
+	case "workflow", "distributed_tracing", "synthetic_canary", "ai_guardrail", "email_service", "cron_job":
 		switch p {
 		case "aws":
 			return 12.50
@@ -468,7 +508,7 @@ func EstimateOfflineMonthlyCost(p, r, tier string) float64 {
 			return 12.00
 		}
 
-	case "virtual_network", "subnet", "security_group", "route_table", "iam_role", "kms_policy", "workload_identity_pool", "identity_federation", "tls_certificate", "budget_alert":
+	case "virtual_network", "subnet", "security_group", "route_table", "iam_role", "iam_policy_binding", "kms_policy", "org_policy", "workload_identity_pool", "identity_federation", "tls_certificate", "ingress_certificate_map", "budget_alert", "storage_lifecycle_policy", "notification_channel":
 		return 0.00
 	}
 
