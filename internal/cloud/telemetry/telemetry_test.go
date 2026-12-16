@@ -57,4 +57,10 @@ func TestTelemetryExporterOTLPCollectorExport(t *testing.T) {
 	if atomic.LoadInt32(&received) != 1 {
 		t.Errorf("expected OTLP endpoint to receive 1 POST request, got %d", received)
 	}
+
+	// Zero-value TelemetryExporter must not panic
+	var zeroExporter TelemetryExporter
+	if _, err := zeroExporter.RecordEvent("READ", "aws", "zero-res", time.Millisecond, nil); err != nil {
+		t.Fatalf("zero-value TelemetryExporter failed: %v", err)
+	}
 }

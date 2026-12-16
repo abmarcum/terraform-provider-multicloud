@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/abmarcum/multi-cloud-provider/internal/cloud/pricing"
 	"github.com/abmarcum/multi-cloud-provider/internal/cloud/security"
@@ -25,7 +26,7 @@ type EvalResult struct {
 	CostEstimate float64
 }
 
-// ConcurrentEvaluator evaluates security audits and cost estimates in parallel with bounded worker concurrency
+// ConcurrentEvaluator evaluates security audits and cost estimates in parallel with a fixed worker pool
 func ConcurrentEvaluator(ctx context.Context, tasks []EvalTask) []EvalResult {
 	results := make([]EvalResult, len(tasks))
 	if len(tasks) == 0 {
@@ -40,31 +41,34 @@ func ConcurrentEvaluator(ctx context.Context, tasks []EvalTask) []EvalResult {
 		maxWorkers = len(tasks)
 	}
 
-	sem := make(chan struct{}, maxWorkers)
+	var nextIdx atomic.Int64
 	var wg sync.WaitGroup
+	wg.Add(maxWorkers)
 
-	for i, task := range tasks {
-		wg.Add(1)
-		go func(idx int, t EvalTask) {
+	for w := 0; w < maxWorkers; w++ {
+		go func() {
 			defer wg.Done()
+			for {
+				idx := int(nextIdx.Add(1) - 1)
+				if idx >= len(tasks) {
+					return
+				}
+				t := tasks[idx]
+				if ctx.Err() != nil {
+					results[idx] = EvalResult{ResourceName: t.ResourceName}
+					continue
+				}
 
-			select {
-			case <-ctx.Done():
-				results[idx] = EvalResult{ResourceName: t.ResourceName}
-				return
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
+				findings := security.AuditResource(t.ProviderType, t.ResourceType, t.ResourceName, t.Public, t.Encrypted)
+				cost := pricing.EstimateMonthlyCost(t.ProviderType, t.ResourceType, "medium")
+
+				results[idx] = EvalResult{
+					ResourceName: t.ResourceName,
+					Findings:     findings,
+					CostEstimate: cost,
+				}
 			}
-
-			findings := security.AuditResource(t.ProviderType, t.ResourceType, t.ResourceName, t.Public, t.Encrypted)
-			cost := pricing.EstimateMonthlyCost(t.ProviderType, t.ResourceType, "medium")
-
-			results[idx] = EvalResult{
-				ResourceName: t.ResourceName,
-				Findings:     findings,
-				CostEstimate: cost,
-			}
-		}(i, task)
+		}()
 	}
 
 	wg.Wait()

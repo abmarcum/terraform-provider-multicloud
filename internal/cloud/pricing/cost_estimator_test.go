@@ -89,3 +89,10 @@ func TestFetchLiveAzurePriceInvalidSKU(t *testing.T) {
 		t.Log("Note: Invalid SKU API call returned without error")
 	}
 }
+
+func TestFetchLiveAzurePriceRejectsODataInjection(t *testing.T) {
+	_, err := FetchLiveAzurePrice("Standard_B2s' or 1 eq 1 or armSkuName eq '")
+	if err == nil || !strings.Contains(err.Error(), "invalid Azure SKU name") {
+		t.Errorf("expected OData injection SKU to be rejected, got: %v", err)
+	}
+}

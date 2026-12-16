@@ -23,16 +23,32 @@ func NewCacheEngine() *CacheEngine {
 	}
 }
 
+const (
+	maxCacheEntries = 4096
+	evictHeadroom   = 128
+)
+
 // Set stores a key-value pair with a specific Time-To-Live (TTL)
 func (c *CacheEngine) Set(key string, value interface{}, ttl time.Duration) {
 	now := time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if len(c.items) >= 1024 {
+	if _, exists := c.items[key]; !exists && len(c.items) >= maxCacheEntries {
 		for k, v := range c.items {
 			if now.After(v.expiresAt) {
 				delete(c.items, k)
+			}
+		}
+		// If still at capacity after expired sweep, evict a small batch to preserve bounded memory
+		// and amortize eviction work across subsequent writes.
+		targetSize := maxCacheEntries - evictHeadroom
+		if len(c.items) >= maxCacheEntries {
+			for k := range c.items {
+				delete(c.items, k)
+				if len(c.items) <= targetSize {
+					break
+				}
 			}
 		}
 	}
